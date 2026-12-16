@@ -95,11 +95,12 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 .cam-stage video.mirror { transform: scaleX(-1); }
 #hud { pointer-events: none; }
 .cam-top { position: absolute; inset: 0 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 10px) max(14px, env(safe-area-inset-right, 0px)) 10px max(14px, env(safe-area-inset-left, 0px));
-  display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); }
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; background: linear-gradient(rgba(0,0,0,.55), rgba(0,0,0,0)); }
 .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--cam-line); background: var(--cam-glass); color: var(--cam-ink); display: grid; place-items: center; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn:disabled { opacity: .35; }
 .icon-btn.on { background: #FFD60A; color: #1a1a1a; border-color: #FFD60A; }
+#camVoice.on { background: rgba(42,208,210,.18); color: #8FEDEE; border-color: rgba(42,208,210,.5); }
 .cam-top .tools { display: flex; gap: 8px; }
 .cam-title { text-align: center; line-height: 1.25; }
 .cam-title b { font-size: 15px; font-weight: 700; display: block; }
@@ -256,6 +257,37 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 .notif p { margin: 0; font-size: 13px; color: #3d5254; line-height: 1.45; }
 .toast { position: fixed; z-index: 70; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 24px); transform: translateX(-50%); background: #0f2829; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 13.5px; opacity: 0; transition: opacity .25s; pointer-events: none; max-width: calc(100% - 32px); text-align: center; }
 .toast.show { opacity: 1; }
+/* ---------- guided steps (camera) ---------- */
+.stepbar { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 64px); left: 50%; transform: translateX(-50%); width: min(460px, calc(100% - 28px)); display: grid; gap: 6px; padding: 8px 12px 9px; border-radius: 16px; background: var(--cam-glass); border: 1px solid var(--cam-line); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
+.stepbar .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; }
+.stepbar .row b { font-size: 15px; font-weight: 800; }
+.stepbar .row span { color: var(--cam-muted); white-space: nowrap; }
+.stepbar .who { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: #9FF0F1; }
+.stepbar .who i { width: 6px; height: 6px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 8px var(--teal); }
+.segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; }
+.segs i { height: 5px; border-radius: 5px; background: rgba(255,255,255,.16); overflow: hidden; position: relative; }
+.segs i b { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--teal); border-radius: 5px; transition: width .35s; }
+[dir="rtl"] .segs i b { inset: 0 0 0 auto; }
+.segs i.done b { background: var(--ok); width: 100% !important; }
+.skip { position: absolute; left: 50%; transform: translateX(-50%); top: calc(66% + 30px); border: 1px solid var(--cam-line); background: rgba(255,255,255,.1); color: var(--cam-ink); border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: 13.5px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.intro { text-align: center; }
+.intro .badge { justify-self: center; display: inline-flex; gap: 6px; align-items: center; padding: 4px 12px; border-radius: 999px; background: rgba(42,208,210,.14); color: #8FEDEE; font-size: 12.5px; font-weight: 700; }
+.intro .k { font-size: 12.5px; color: var(--cam-muted); font-weight: 600; }
+.intro h3 { font-size: 21px; font-weight: 800; }
+.intro svg.ill { width: 100%; max-width: 300px; height: auto; justify-self: center; }
+.intro .say { text-align: start; display: grid; gap: 8px; }
+.intro .say div { display: grid; grid-template-columns: 26px 1fr; gap: 8px; align-items: start; font-size: 14.5px; line-height: 1.55; }
+.intro .say div i { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: rgba(255,255,255,.08); font-style: normal; font-size: 14px; }
+.intro .say div.patient { color: #FFE3B0; }
+.intro .meta { font-size: 12px; color: var(--cam-muted); }
+.intro .check { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; text-align: start; font-size: 14px; }
+.intro .check li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; }
+.intro .check li::before { content: "✓"; color: var(--ok); font-weight: 800; }
+.stepdone { position: absolute; left: 50%; top: 41%; transform: translate(-50%, -50%) scale(.8); opacity: 0; pointer-events: none; display: grid; justify-items: center; gap: 8px; transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.25,1.2); }
+.stepdone.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.stepdone span { width: 74px; height: 74px; border-radius: 50%; background: var(--ok); color: #053321; display: grid; place-items: center; box-shadow: 0 0 0 10px rgba(61,220,151,.18), 0 10px 30px rgba(0,0,0,.4); }
+.stepdone span svg { width: 38px; height: 38px; }
+.stepdone b { font-size: 17px; font-weight: 800; background: rgba(6,30,22,.7); padding: 5px 14px; border-radius: 999px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }
 </style>
 
@@ -269,7 +301,7 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
   </div>
   <div class="lede">
     <h1>مسح الوجه ثلاثي الأبعاد</h1>
-    <p>تصوير موجَّه من ٣٢ زاوية حول الرأس، يتحوّل إلى نموذج وجه المريض.</p>
+    <p>تصوير موجَّه خطوة بخطوة من ٣٢ زاوية، يتحوّل إلى نموذج وجه المريض.</p>
   </div>
 
   <div class="card patient">
@@ -313,9 +345,9 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 
   <ul class="steps">
     <li><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg></div>
-      <div><b>المريض يجلس ثابتًا</b><span>ينظر إلى الأمام، الفم مغلق والعينان مفتوحتان.</span></div></li>
+      <div><b>خمس خطوات قصيرة، واحدة كل مرة</b><span>دائرة بالأنف والهاتف ثابت، ثم جولة حول الرأس، ومن الأعلى، ومن الأسفل، ثم العينان.</span></div></li>
     <li><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg></div>
-      <div><b>الطبيب يدور بالهاتف حوله ببطء</b><span>من الجانبين، ومن الأعلى، وتحت الذقن، ثم صورة قريبة للعينين.</span></div></li>
+      <div><b>إرشاد بالصورة والصوت</b><span>قبل كل خطوة بطاقة تشرح من يتحرّك وماذا يقول للمريض، وأثناءها مسار واضح ونقطة واحدة تتبعها.</span></div></li>
     <li><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></div>
       <div><b>الالتقاط تلقائي</b><span>كل زاوية صحيحة تُلتقط وحدها حين تكون الصورة واضحة ومضاءة جيدًا.</span></div></li>
   </ul>
@@ -346,15 +378,18 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
   <header class="cam-top">
     <button class="icon-btn" id="camClose" aria-label="إغلاق" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="cam-title"><b>مريض تجريبي</b><small><i id="recDot"></i><span id="modeLbl">مباشر</span></small></div>
-    <div class="tools"><button class="icon-btn" id="camTorch" hidden aria-pressed="false" aria-label="ضوء الهاتف" title="ضوء الهاتف"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></button>
+    <div class="tools"><button class="icon-btn on" id="camVoice" aria-pressed="true" aria-label="التوجيه الصوتي" title="التوجيه الصوتي" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg></button><button class="icon-btn" id="camTorch" hidden aria-pressed="false" aria-label="ضوء الهاتف" title="ضوء الهاتف"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></button>
     <button class="icon-btn" id="camFlip" aria-label="تبديل الكاميرا الأمامية والخلفية" title="تبديل الكاميرا"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button></div>
   </header>
-  <div class="counter num" aria-live="polite">
-    <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="4"/><circle id="cntRing" cx="18" cy="18" r="15" fill="none" stroke="#3DDC97" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="94.25" style="transition: stroke-dashoffset .5s"/></svg>
-    <div><b id="cntTxt">٠ / ٣٢</b><span id="cntPct">٠٪</span></div>
+  <div class="stepbar" id="stepbar" aria-live="polite">
+    <div class="row"><b id="sbName">التحضير</b><span class="num" id="sbCount"></span></div>
+    <div class="row"><span class="who" id="sbWho"><i></i><span id="sbWhoTxt"></span></span><span class="num" id="sbIdx"></span></div>
+    <div class="segs" id="segs"></div>
   </div>
   <div class="note" id="note"><span class="dot"></span><span class="t" id="noteTxt">ضع الوجه داخل الإطار</span></div>
   <div class="guide" id="guide"></div>
+  <button class="skip" id="skipBtn" hidden>تخطَّ الزوايا الباقية في هذه الخطوة</button>
+  <div class="stepdone" id="stepDone" aria-live="polite"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b id="stepDoneTxt"></b></div>
   <div class="cam-bottom">
     <div class="reqs">
       <span class="req" id="reqMin">الحد الأدنى ٠/٢٤</span>
@@ -564,6 +599,116 @@ function buildStations() {
   return st;
 }
 const TOL = 11, MIN_SHOTS = 24, CLOSE_SIZE = 1.3;
+
+/* ---------------- the guided steps ----------------
+   The 32 stations are visited in a fixed choreography instead of «the nearest one»:
+   0 prep (no shot) → 1 face circle (phone still, the patient draws a circle with his nose — the front 9)
+   → 2 round the head at eye level (doctor's right to the ear, then left) → 3 from above (left → right)
+   → 4 from below + under the chin (right → left) → 5 the eyes, close. Each step ends where the next begins. */
+function buildSteps(st) {
+  const f = (band, az) => st.find(s => s.band === band && s.az === az);
+  return [
+    { k: 'prep', name: 'التحضير', order: [], min: 0, secs: 5 },
+    { k: 'circle', name: 'دائرة الوجه', mover: 'patient', secs: 15, min: 8,
+      order: [f('mid', 0), f('up', 0), f('up', 20), f('mid', 20), f('down', 20), f('down', 0), f('down', -20), f('mid', -20), f('up', -20)] },
+    { k: 'orbit', name: 'حول الرأس', mover: 'phone', band: [-12, 12], secs: 20, min: 4,
+      order: [f('mid', 40), f('mid', 60), f('mid', 80), f('mid', -40), f('mid', -60), f('mid', -80)] },
+    { k: 'high', name: 'من الأعلى', mover: 'phone', band: [13, 52], secs: 18, min: 5,
+      order: [f('up', -60), f('up', -40), f('top', -40), f('top', 0), f('top', 40), f('up', 40), f('up', 60)] },
+    { k: 'low', name: 'من الأسفل', mover: 'phone', band: [-52, -13], secs: 22, min: 6,
+      order: [f('down', 60), f('down', 40), f('chin', 50), f('chin', 25), f('chin', 0), f('chin', -25), f('chin', -50), f('down', -40), f('down', -60)] },
+    { k: 'eyes', name: 'العينان عن قرب', mover: 'phone', secs: 6, min: 1, order: [st.find(s => s.close)] },
+  ];
+}
+const stepNow = () => S.steps && S.steps[S.si];
+const stepDone = s => s.order.filter(x => x.done).length;
+// the next station of the step: the first unfilled one AFTER the last shot along the path (no going back),
+// then whatever the doctor skipped past
+function stepTarget(s) {
+  if (!s || !s.order.length) return null;
+  let last = -1; s.order.forEach((x, i) => { if (x.done) last = i; });
+  for (let i = last + 1; i < s.order.length; i++) if (!s.order[i].done) return s.order[i];
+  return s.order.find(x => !x.done) || null;
+}
+function stepCanSkip(s) {
+  if (!s || s.k === 'prep' || stepDone(s) < s.min) return false;
+  if (s.k === 'low') return s.order.filter(x => x.band === 'chin' && x.done).length >= 2;
+  return true;
+}
+// where the NOSE points on the screen for a pose (the patient-moves step draws this, not the phone's place):
+// back camera = the patient faces the phone, unmirrored, so his own right is the screen's left.
+function noseDir(az, el) { const d = dirOf(az, el); return S.front ? d : { x: -d.x, y: -d.y }; }
+
+// the words of each step — the doctor's line, and what he says to the patient (selfie: the person himself)
+const STEP_TXT = {
+  prep: {
+    who: 'تحضير', title: 'قبل أن نبدأ',
+    doc: 'اجلس المريض أمام إضاءة هادئة متساوية، على بعد ذراع منك.',
+    pat: 'أبعد الشعر عن الجبهة والأذنين، انزع النظارة، الفم مغلق.',
+    self: 'اجلس أمام إضاءة هادئة، أبعد الشعر عن جبهتك، انزع النظارة، والفم مغلق.',
+    say: 'نبدأ بالتحضير. اجلس المريض أمام إضاءة هادئة، وأبعد الشعر عن الجبهة.' },
+  circle: {
+    who: 'الهاتف ثابت · المريض يتحرّك', title: 'دائرة الوجه',
+    doc: 'ثبّت الهاتف أمام الوجه على مستوى العينين ولا تحرّكه.',
+    pat: 'قل للمريض: ارسم دائرة بطيئة بأنفك، والعينان مفتوحتان.',
+    self: 'ثبّت الهاتف أمامك، وارسم دائرة بطيئة بأنفك حتى تمتلئ الحلقة.',
+    say: 'دائرة الوجه. ثبّت الهاتف، واطلب من المريض أن يرسم دائرة بطيئة بأنفه.' },
+  orbit: {
+    who: 'المريض ثابت · الهاتف يتحرّك', title: 'حول الرأس',
+    doc: 'على مستوى العينين: دُر بالهاتف ببطء إلى يمينك حتى الأذن، ثم عُد إلى يسارك حتى الأذن الأخرى.',
+    pat: 'قل للمريض: انظر أمامك ولا تلحق الهاتف بعينيك.',
+    self: 'أدر رأسك ببطء إلى اليمين حتى الأذن، ثم إلى اليسار. أكمل وإن لم ترَ الشاشة، الصوت يرشدك.',
+    say: 'حول الرأس. المريض ينظر أمامه، وأنت تدور بالهاتف إلى يمينك ببطء حتى الأذن.' },
+  high: {
+    who: 'المريض ثابت · الهاتف يتحرّك', title: 'من الأعلى',
+    doc: 'ارفع الهاتف فوق مستوى الرأس ووجّهه نحو الوجه، ثم انتقل به من يسارك إلى يمينك.',
+    pat: 'قل للمريض: ابقَ ثابتًا وانظر أمامك.',
+    self: 'ارفع الهاتف فوق رأسك ووجّهه إلى وجهك، ثم أدر رأسك ببطء من اليسار إلى اليمين.',
+    say: 'من الأعلى. ارفع الهاتف فوق الرأس، ووجّهه نحو الوجه.' },
+  low: {
+    who: 'المريض ثابت · الهاتف يتحرّك', title: 'من الأسفل',
+    doc: 'أنزل الهاتف تحت الذقن ووجّهه إلى الأعلى، ثم انتقل به من يمينك إلى يسارك.',
+    pat: 'قل للمريض: ابقَ ثابتًا، الفم مغلق.',
+    self: 'أنزل الهاتف تحت ذقنك ووجّهه إلى الأعلى، ثم أدر رأسك ببطء من اليمين إلى اليسار.',
+    say: 'من الأسفل. أنزل الهاتف تحت الذقن، ووجّهه إلى الأعلى.' },
+  eyes: {
+    who: 'المريض ثابت · الهاتف يقترب', title: 'العينان عن قرب',
+    doc: 'اقترب بالهاتف من الوجه حتى يملأ الإطار الكبير.',
+    pat: 'قل للمريض: انظر إلى العدسة ولا ترمش.',
+    self: 'قرّب الهاتف من وجهك حتى يملأ الإطار، وانظر إلى العدسة.',
+    say: 'الخطوة الأخيرة. اقترب من العينين، والمريض ينظر إلى العدسة.' },
+};
+
+// animated drawings for each step's card (inline SVG, SMIL; still under reduced motion)
+function stepIllo(k) {
+  const head = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})" fill="none" stroke="#DDEEEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M0-34c-17 0-27 12-27 30 0 12 5 21 11 26 4 4 10 6 16 6s12-2 16-6c6-5 11-14 11-26 0-18-10-30-27-30z"/><path d="M-11-6q5-3 9 0M2-6q5-3 9 0" opacity=".8"/><path d="M0-3v11q-3 2 0 3" opacity=".8"/><path d="M-6 16q6 4 12 0"/></g>`;
+  const phone = `<rect x="-9" y="-15" width="18" height="30" rx="4" fill="#0E2B2D" stroke="#2AD0D2" stroke-width="2"/><circle cx="0" cy="-9" r="2" fill="#2AD0D2"/>`;
+  if (k === 'prep') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><circle cx="150" cy="70" r="52" fill="rgba(255,214,10,.08)"><animate attributeName="r" values="46;56;46" dur="3s" repeatCount="indefinite"/></circle>${head(150, 76)}<g transform="translate(150 20)" stroke="#FFD60A" stroke-width="2" stroke-linecap="round"><path d="M-30 0h-10M30 0h10M-22-14l-7-6M22-14l7-6"/></g></svg>`;
+  if (k === 'circle') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true">${head(150, 74)}<circle cx="150" cy="72" r="20" fill="none" stroke="rgba(42,208,210,.35)" stroke-dasharray="3 5"/><path id="cp" d="M150 52a20 20 0 1 1 -0.1 0" fill="none"/><circle r="4.5" fill="#2AD0D2"><animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#cp"/></animateMotion></circle><g transform="translate(248 76)">${phone}</g><path d="M232 76h-40" stroke="rgba(255,255,255,.3)" stroke-dasharray="3 4"/><text x="248" y="114" fill="#8FEDEE" font-size="11" text-anchor="middle" font-weight="700">ثابت</text></svg>`;
+  if (k === 'orbit') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><text x="150" y="16" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">منظر من الأعلى</text><circle cx="150" cy="70" r="56" fill="none" stroke="rgba(255,255,255,.2)" stroke-dasharray="4 6"/><circle cx="150" cy="70" r="20" fill="#16302F" stroke="#DDEEEE" stroke-width="2"/><path d="M144 88l6 9 6-9" fill="#16302F" stroke="#DDEEEE" stroke-width="2" stroke-linejoin="round"/><path d="M134 66a4 6 0 0 1 0 8M166 66a4 6 0 0 0 0 8" stroke="#DDEEEE" stroke-width="2" fill="none"/><path id="op2" d="M94 70A56 56 0 0 1 150 126A56 56 0 0 1 206 70" fill="none"/><g>${phone}<animateMotion dur="5s" repeatCount="indefinite" keyPoints="0.5;0;0.5;1;0.5" keyTimes="0;.25;.5;.75;1" calcMode="linear"><mpath href="#op2"/></animateMotion></g><text x="62" y="74" fill="#8FEDEE" font-size="11" text-anchor="middle">يسارك</text><text x="238" y="74" fill="#8FEDEE" font-size="11" text-anchor="middle">يمينك</text><text x="150" y="146" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">أنت هنا</text></svg>`;
+  if (k === 'high' || k === 'low') {
+    const up = k === 'high', y0 = up ? 24 : 128, ang = up ? 35 : -35;
+    return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><text x="56" y="16" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">من الجانب</text><g fill="none" stroke="#DDEEEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M128 40c-20 0-30 16-30 34 0 14 6 24 16 29l2 14M128 40c18 0 30 12 32 26l6 12-6 3 2 8-4 2 1 7c-1 6-8 7-16 5l-4 10"/></g><path d="M196 ${up ? 30 : 118}Q236 74 196 ${up ? 118 : 30}" fill="none" stroke="rgba(255,255,255,.15)" stroke-dasharray="3 5"/><g transform="translate(212 ${y0}) rotate(${ang})">${phone}<animateTransform attributeName="transform" additive="sum" type="translate" values="0 0;0 ${up ? 8 : -8};0 0" dur="2.4s" repeatCount="indefinite"/></g><path d="M200 ${up ? 36 : 116}L168 ${up ? 62 : 92}" stroke="#2AD0D2" stroke-width="1.5" stroke-dasharray="3 4" opacity=".7"/><text x="246" y="${up ? 20 : 142}" fill="#8FEDEE" font-size="11" text-anchor="middle">${up ? 'فوق الرأس' : 'تحت الذقن'}</text></svg>`;
+  }
+  return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true">${head(150, 78, 1.25)}<rect x="96" y="22" width="108" height="112" rx="26" fill="none" stroke="#2AD0D2" stroke-width="2" stroke-dasharray="6 6"><animate attributeName="stroke-dashoffset" values="0;24" dur="1.2s" repeatCount="indefinite"/></rect><g transform="translate(250 78)">${phone}<animateTransform attributeName="transform" type="translate" values="262 78;226 78;262 78" dur="2.6s" repeatCount="indefinite"/></g></svg>`;
+}
+
+/* spoken guidance: only with an Arabic voice on the device (a foreign voice reading Arabic helps no one) */
+const Voice = {
+  on: true, last: '', lastT: 0,
+  voice() { try { return speechSynthesis.getVoices().find(v => /^ar([-_]|$)/i.test(v.lang)) || null; } catch (e) { return null; } },
+  ok() { return !!(window.speechSynthesis && this.voice()); },
+  say(t, force) {
+    if (!this.on || !t || !window.speechSynthesis) return;
+    const v = this.voice(); if (!v) return;
+    const now = performance.now();
+    if (!force && (now - this.lastT < 2600 || (t === this.last && now - this.lastT < 9000))) return;
+    try { if (force) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = v; u.lang = v.lang; u.rate = 1.02; speechSynthesis.speak(u); this.last = t; this.lastT = now; } catch (e) {}
+  },
+  stop() { try { speechSynthesis.cancel(); } catch (e) {} },
+};
+try { speechSynthesis.onvoiceschanged = () => { $('#camVoice').hidden = !Voice.ok(); }; } catch (e) {}
+$('#camVoice').onclick = () => { Voice.on = !Voice.on; if (!Voice.on) Voice.stop(); const b = $('#camVoice'); b.classList.toggle('on', Voice.on); b.setAttribute('aria-pressed', String(Voice.on)); };
 function stationDist(s, p) {
   let daz = p.az - s.az, del = p.el - s.el;
   if (Math.abs(s.az) >= 80 && Math.sign(p.az) === Math.sign(s.az) && Math.abs(p.az) >= 66) daz = 0;   // tracker saturates near profile
@@ -577,11 +722,12 @@ const stage = $('#stage'), hud = $('#hud'), hctx = hud.getContext('2d');
 const G = { W: 0, H: 0, dpr: 1, cx: 0, cy: 0, r: 0 };
 function layoutHud() {
   const W = stage.clientWidth, H = stage.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
-  Object.assign(G, { W, H, dpr, cx: W / 2, cy: H * .41, r: Math.min(W * .38, H * .25) });
+  Object.assign(G, { W, H, dpr, cx: W / 2, cy: H * .40, r: Math.min(W * .34, H * .21) });
   hud.width = W * dpr; hud.height = H * dpr;
-  $('#note').style.top = (G.cy + G.r + 26) + 'px';
-  $('#guide').style.top = (G.cy + G.r + 74) + 'px';
-  const cr = document.querySelector('.counter').getBoundingClientRect(); G.globeY = (cr.top || 70) + 40;
+  $('#note').style.top = (G.cy + G.r + 50) + 'px';
+  $('#guide').style.top = (G.cy + G.r + 92) + 'px';
+  $('#skipBtn').style.top = (G.cy + G.r + 130) + 'px';
+  $('#stepDone').style.top = G.cy + 'px';
   if (Capture.src && Capture.src.resize) Capture.src.resize();
 }
 addEventListener('resize', () => { if (!$('#scr-camera').hidden) layoutHud(); });
@@ -617,121 +763,200 @@ function drawHud(f, ev, now) {
   }
   // guide circle
   c.lineWidth = 2; c.strokeStyle = col; c.globalAlpha = .9; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
-  // coverage ticks: direction = where the phone has been around the head
-  const N = 72, st = S.stations;
-  for (let k = 0; k < N; k++) {
-    const th = k / N * Math.PI * 2 - Math.PI / 2;
-    let tot = 0, got = 0;
-    for (const s of st) { if (s.close || (s.az === 0 && s.el === 0)) continue; const d = dirOf(s.az, s.el), a = Math.atan2(d.y, d.x); let dd = Math.abs(((a - th + Math.PI * 3) % (Math.PI * 2)) - Math.PI); if (dd < 17 * DEG) { tot++; if (s.done) got++; } }
-    const frac = tot ? got / tot : 0, ln = 7 + frac * 9;
-    const x0 = cx + Math.cos(th) * (r + 9), y0 = cy + Math.sin(th) * (r + 9), x1 = cx + Math.cos(th) * (r + 9 + ln), y1 = cy + Math.sin(th) * (r + 9 + ln);
-    c.strokeStyle = frac > 0 ? COLORS.teal : 'rgba(255,255,255,.22)'; c.globalAlpha = frac > 0 ? .45 + .55 * frac : 1; c.lineWidth = 2.2;
-    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
-  }
-  c.globalAlpha = 1;
-  // pose pointer on the ring
-  if (f && f.pose) {
-    const d = dirOf(f.pose.az, f.pose.el), m = Math.hypot(d.x, d.y);
-    if (m > .12) { const a = Math.atan2(d.y, d.x); c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 10; c.beginPath(); c.arc(cx + Math.cos(a) * (r + 30), cy + Math.sin(a) * (r + 30), 3.6, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0; }
-  }
-  // dwell arc
+  // dwell arc: the shot is being taken
   if (ev.dwell > 0) { c.strokeStyle = COLORS.ok; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(ev.dwell, 0, 1)); c.stroke(); }
-  // target arrow
-  if (ev.target && f && f.pose && ev.level !== 'ready' && !ev.target.close) {
-    const dx = ev.target.az - f.pose.az, dy = ev.target.el - f.pose.el;
-    const dd = dirOf(clamp(dx, -60, 60), clamp(dy, -60, 60));
-    if (Math.hypot(dx, dy) > 6) {
-      const a = Math.atan2(dd.y, dd.x), pul = 4 * Math.sin(now / 180), R2 = r + 44 + pul;
-      const ax = cx + Math.cos(a) * R2, ay = cy + Math.sin(a) * R2;
-      c.save(); c.translate(ax, ay); c.rotate(a); c.fillStyle = COLORS.teal; c.shadowColor = COLORS.teal; c.shadowBlur = 12;
-      c.beginPath(); c.moveTo(12, 0); c.lineTo(-6, -10); c.lineTo(-2, 0); c.lineTo(-6, 10); c.closePath(); c.fill(); c.restore();
-    }
-  }
-  drawGlobe(f, ev, now);
+  const s = stepNow();
+  if (!s || S.hold || s.k === 'prep') return;
+  if (s.k === 'circle') drawCircleRing(f, s, ev, now);
+  else if (s.k === 'eyes') drawEyesFrame(f, ev, now);
+  else { drawDial(f, s, ev, now); drawLevel(f, s, ev, now); drawMap(f, s, now); }
 }
 
-function drawGlobe(f, ev, now) {
-  const c = hctx, R = 34, gx = G.W - 20 - R, gy = G.globeY;
-  c.save(); c.translate(gx, gy);
-  c.fillStyle = 'rgba(8,18,20,.62)'; c.beginPath(); c.arc(0, 0, R + 6, 0, Math.PI * 2); c.fill();
-  c.strokeStyle = 'rgba(255,255,255,.14)'; c.lineWidth = 1;
-  c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.stroke();
-  for (const az of [30, 60]) { c.beginPath(); c.ellipse(0, 0, R * Math.sin(az * DEG), R, 0, 0, Math.PI * 2); c.stroke(); }
-  for (const el of [-22, 22]) { const y = R * Math.sin(el * DEG), w = R * Math.cos(el * DEG); c.beginPath(); c.moveTo(-w, y); c.lineTo(w, y); c.stroke(); }
-  for (const s of S.stations) {
-    if (s.close) { c.strokeStyle = s.done ? COLORS.ok : 'rgba(255,255,255,.55)'; c.lineWidth = 1.3; c.beginPath(); c.arc(0, 0, 5.5, 0, Math.PI * 2); c.stroke(); continue; }
-    const d = dirOf(s.az, s.el), x = d.x * R, y = d.y * R;
-    c.beginPath(); c.arc(x, y, 2.6, 0, Math.PI * 2);
-    if (s.done) { c.fillStyle = COLORS.ok; c.fill(); } else { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1; c.stroke(); }
+const pulse = (now, a = 1) => .5 + .5 * Math.sin(now / 170 * a);
+
+// step 1 — a Face-ID-like ring: 8 segments where the NOSE must point, the centre = straight ahead
+function drawCircleRing(f, s, ev, now) {
+  const { cx, cy, r } = G, c = hctx, R = r + 17, t = ev.target;
+  c.lineCap = 'round';
+  for (const st of s.order.slice(1)) {
+    const d = noseDir(st.az, st.el), a = Math.atan2(d.y, d.x), next = st === t;
+    c.strokeStyle = st.done ? COLORS.ok : next ? COLORS.teal : 'rgba(255,255,255,.2)';
+    c.lineWidth = st.done ? 9 : next ? 8 + 3 * pulse(now) : 7;
+    c.shadowColor = next ? COLORS.teal : 'transparent'; c.shadowBlur = next ? 14 : 0;
+    c.beginPath(); c.arc(cx, cy, R, a - 17 * DEG, a + 17 * DEG); c.stroke();
   }
-  if (ev.target && !ev.target.close) { const d = dirOf(ev.target.az, ev.target.el); c.strokeStyle = COLORS.teal; c.lineWidth = 1.6; c.beginPath(); c.arc(d.x * R, d.y * R, 5 + 1.5 * Math.sin(now / 160), 0, Math.PI * 2); c.stroke(); }
-  if (f && f.pose) { const d = dirOf(clamp(f.pose.az, -90, 90), clamp(f.pose.el, -80, 80)); c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 8; c.beginPath(); c.arc(d.x * R, d.y * R, 3.4, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0; }
+  c.shadowBlur = 0;
+  // where the nose points now: a bright bead on the ring with a short trail
+  if (f && f.pose) {
+    const d = noseDir(f.pose.az, f.pose.el), m = Math.hypot(d.x, d.y);
+    const k = clamp(m / .34, 0, 1), a = Math.atan2(d.y, d.x);
+    const px = cx + Math.cos(a) * R * k, py = cy + Math.sin(a) * R * k;
+    S.trail = (S.trail || []).concat([[px, py]]).slice(-14);
+    c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.35)'; c.beginPath(); S.trail.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
+    c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 12; c.beginPath(); c.arc(px, py, 6, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
+  }
+}
+
+// steps 2–4 — the dial under the face: left ↔ right around the head; a second lane for the far heights
+const dialAng = az => Math.PI / 2 - clamp(az, -90, 90) / 90 * (Math.PI / 2) * .92;
+const laneOf = st => (st.band === 'top' || st.band === 'chin') ? 1 : 0;
+function drawDial(f, s, ev, now) {
+  const { cx, cy, r } = G, c = hctx, R0 = r + 18, t = ev.target;
+  const lanes = s.order.some(x => laneOf(x)) ? 2 : 1;
+  c.lineCap = 'round';
+  for (let L = 0; L < lanes; L++) { c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R0 + L * 13, dialAng(90), dialAng(-90)); c.stroke(); }
+  for (const st of s.order) {
+    const a = dialAng(st.az), R = R0 + laneOf(st) * 13, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, next = st === t;
+    c.fillStyle = st.done ? COLORS.ok : next ? COLORS.teal : 'rgba(255,255,255,.45)';
+    c.beginPath(); c.arc(x, y, next ? 6 + 2 * pulse(now) : st.done ? 5.5 : 4, 0, Math.PI * 2); c.fill();
+    if (next) { c.strokeStyle = COLORS.teal; c.lineWidth = 2; c.globalAlpha = .55; c.beginPath(); c.arc(x, y, 12 + 4 * pulse(now), 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; }
+  }
+  if (!f || !f.pose) return;
+  // the phone (selfie: the nose) on the dial, and marching chevrons toward the next station
+  const az = clamp(f.pose.az, -90, 90), lane = clamp((Math.abs(f.pose.el) - 22) / 16, 0, 1) * (lanes - 1);
+  const a = dialAng(az), R = R0 + lane * 13, px = cx + Math.cos(a) * R, py = cy + Math.sin(a) * R;
+  if (t && !t.close) {
+    const at = dialAng(t.az), dir = Math.sign(at - a);
+    if (Math.abs(at - a) > 6 * DEG) {
+      const span = at - a;
+      for (let i = 0; i < 3; i++) {
+        const u = ((now / 700 + i / 3) % 1), ang = a + span * (.15 + .7 * u), rr = R0 + lane * 13;
+        const x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
+        c.save(); c.translate(x, y); c.rotate(ang + (dir > 0 ? Math.PI / 2 : -Math.PI / 2));
+        c.globalAlpha = Math.sin(u * Math.PI) * .9; c.strokeStyle = COLORS.teal; c.lineWidth = 2.6;
+        c.beginPath(); c.moveTo(-5, -3); c.lineTo(0, 3); c.lineTo(5, -3); c.stroke(); c.restore();
+      }
+      c.globalAlpha = 1;
+    }
+  }
+  c.save(); c.translate(px, py); c.rotate(a - Math.PI / 2);
+  c.fillStyle = '#0E2B2D'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.shadowColor = '#fff'; c.shadowBlur = 10;
+  c.beginPath(); c.roundRect ? c.roundRect(-7, -11, 14, 22, 3) : c.rect(-7, -11, 14, 22); c.fill(); c.stroke(); c.restore(); c.shadowBlur = 0;
+}
+
+// the height gauge beside the face: the band the step needs and where the phone is now
+function drawLevel(f, s, ev, now) {
+  const { W, cx, cy, r } = G, c = hctx;
+  const x = Math.min(W - 16, cx + r + 46), h = r * .9, flip = S.front ? -1 : 1;   // selfie: the nose's height, not the phone's
+  const yOf = el => cy - clamp(el * flip, -55, 55) / 55 * h;
+  c.lineCap = 'round'; c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 6; c.beginPath(); c.moveTo(x, cy - h); c.lineTo(x, cy + h); c.stroke();
+  const t = ev.target, band = t ? [t.el - 9, t.el + 9] : s.band;
+  const y1 = yOf(band[1]), y0 = yOf(band[0]);
+  c.strokeStyle = 'rgba(42,208,210,.55)'; c.lineWidth = 10; c.beginPath(); c.moveTo(x, Math.min(y0, y1)); c.lineTo(x, Math.max(y0, y1)); c.stroke();
+  c.fillStyle = 'rgba(225,240,240,.7)'; c.font = '600 10.5px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center';
+  c.fillText(S.front ? 'الأنف' : 'الهاتف', x, cy - h - 10);
+  if (!f || !f.pose) return;
+  const inBand = t && f.pose.el >= band[0] && f.pose.el <= band[1];
+  const y = yOf(f.pose.el);
+  c.fillStyle = inBand ? COLORS.ok : '#fff'; c.shadowColor = c.fillStyle; c.shadowBlur = 10;
+  c.beginPath(); c.moveTo(x - 9, y); c.lineTo(x - 18, y - 6); c.lineTo(x - 18, y + 6); c.closePath(); c.fill(); c.shadowBlur = 0;
+  if (!inBand && t) { const up = yOf(t.el) < y; c.fillStyle = COLORS.teal; c.globalAlpha = .4 + .6 * pulse(now); const ay = y + (up ? -16 : 16); c.beginPath(); c.moveTo(x, ay + (up ? -6 : 6)); c.lineTo(x - 6, ay); c.lineTo(x + 6, ay); c.closePath(); c.fill(); c.globalAlpha = 1; }
+}
+
+// a small map in the corner: from above for the round, from the side for above / below
+function drawMap(f, s, now) {
+  const c = hctx, R = 30, gx = 16 + R + 4, gy = G.cy - G.r + R - 6;
+  c.save(); c.translate(gx, gy);
+  c.fillStyle = 'rgba(8,18,20,.62)'; c.beginPath(); c.arc(0, 0, R + 8, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.18)'; c.setLineDash([3, 4]); c.lineWidth = 1; c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  const side = s.k !== 'orbit';
+  // the head: from above (nose toward the bottom = toward you) or in profile (nose to the right)
+  c.fillStyle = '#16302F'; c.strokeStyle = '#DDEEEE'; c.lineWidth = 1.6;
+  c.beginPath(); c.arc(0, 0, 11, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.beginPath(); if (side) { c.moveTo(10, -2); c.lineTo(15, 2); c.lineTo(10, 4); } else { c.moveTo(-3, 10); c.lineTo(0, 15); c.lineTo(3, 10); } c.fill(); c.stroke();
+  const pos = (az, el) => side ? [Math.cos(el * DEG) * R, -Math.sin(el * DEG) * R] : [Math.sin(az * DEG) * R, Math.cos(az * DEG) * R];
+  for (const st of s.order) { const [x, y] = pos(st.az, st.el); c.fillStyle = st.done ? COLORS.ok : 'rgba(255,255,255,.4)'; c.beginPath(); c.arc(x, y, 2.4, 0, Math.PI * 2); c.fill(); }
+  if (f && f.pose && !S.front) { const [x, y] = pos(f.pose.az, f.pose.el); c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 8; c.fillRect(x - 3.5, y - 5.5, 7, 11); c.shadowBlur = 0; }
   c.restore();
 }
 
+// step 5 — the frame the face must fill
+function drawEyesFrame(f, ev, now) {
+  const { cx, cy, r } = G, c = hctx, R = r * CLOSE_SIZE * .98;
+  c.setLineDash([8, 8]); c.lineDashOffset = -now / 40; c.strokeStyle = COLORS.teal; c.lineWidth = 2.5;
+  c.beginPath(); c.ellipse(cx, cy, R * .86, R, 0, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+}
+
 /* ---------------- frame evaluation ---------------- */
-function nearestUnfilled(pose, sizeRel) {
-  let best = null, bd = 1e9, match = null, md = 1e9;
-  const frontDone = S.stations.some(s => !s.close && s.az === 0 && s.el === 0 && s.done);
+// a station the pose is inside right now (any step's: an extra angle is never wasted)
+function matchStation(pose, sizeRel) {
+  let match = null, md = 1e9;
   for (const s of S.stations) {
     if (s.done) continue;
     const d = stationDist(s, pose);
-    if (s.close) {
-      const ok = Math.abs(pose.az) < 13 && Math.abs(pose.el) < 13 && sizeRel >= CLOSE_SIZE;
-      if (ok && d < md) { match = s; md = d; }
-      const pd = d + (frontDone ? 8 : 40) + (sizeRel < CLOSE_SIZE ? 6 : 0);
-      if (pd < bd) { bd = pd; best = s; }
-      continue;
-    }
+    if (s.close) { if (Math.abs(pose.az) < 13 && Math.abs(pose.el) < 13 && sizeRel >= CLOSE_SIZE && d < md) { match = s; md = d; } continue; }
     if (d <= TOL && sizeRel >= .6 && sizeRel <= 1.16 && d < md) { match = s; md = d; }
-    if (d < bd) { bd = d; best = s; }
   }
-  return { match, target: best };
+  return match;
 }
 
-function guideText(target, pose) {
-  if (!target) return '';
-  if (target.close) return S.front ? 'قرّب الكاميرا من العينين، وانظر إلى العدسة' : 'اقترب من العينين، والمريض ينظر إلى العدسة';
-  if (S.front) return 'أدر الرأس ببطء نحو السهم';
-  const dx = target.az - pose.az, dy = target.el - pose.el, parts = [];
-  if (target.el <= -35 && dy < -6) return 'انزل بالهاتف تحت الذقن ووجّهه إلى الأعلى';
-  if (Math.abs(dx) > 6) parts.push(dx > 0 ? 'إلى اليمين' : 'إلى اليسار');
-  if (Math.abs(dy) > 6) parts.push(dy > 0 ? 'إلى الأعلى' : 'إلى الأسفل');
-  return parts.length ? 'حرّك الهاتف ' + parts.join(' و') : 'ثبّت الهاتف هنا';
+// ONE line that says what to do now, in the words of the step
+function stepGuide(s, t, pose, sizeRel) {
+  if (!s || !t) return '';
+  if (s.k === 'circle') {
+    const a = noseDir(t.az, t.el), b = noseDir(pose.az, pose.el), dx = a.x - b.x, dy = a.y - b.y, w = [];
+    if (S.front) {
+      if (Math.abs(dy) > .1) w.push(dy < 0 ? 'إلى الأعلى' : 'إلى الأسفل');
+      if (Math.abs(dx) > .1) w.push(dx > 0 ? 'إلى اليمين' : 'إلى اليسار');
+      return w.length ? 'حرّك أنفك ببطء ' + w.join(' و') + ' نحو النقطة المضيئة' : 'ثبات…';
+    }
+    // the doctor relays it: the patient's own right is on the screen's left
+    if (Math.abs(dy) > .1) w.push(dy < 0 ? 'للأعلى' : 'للأسفل');
+    if (Math.abs(dx) > .1) w.push(dx < 0 ? 'إلى يمينه' : 'إلى يساره');
+    return w.length ? 'المريض يحرّك أنفه ببطء ' + w.join(' و') : 'ثبات…';
+  }
+  if (t.close) {
+    if (Math.abs(pose.az) > 13 || Math.abs(pose.el) > 13) return S.front ? 'انظر مباشرة إلى العدسة' : 'قابِل الوجه مباشرة';
+    return sizeRel < CLOSE_SIZE ? (S.front ? 'قرّب الهاتف حتى يملأ وجهك الإطار' : 'اقترب حتى يملأ الوجه الإطار') : 'ثبّت… لقطة العينين';
+  }
+  const dEl = t.el - pose.el, dAz = t.az - pose.az;
+  const elOk = t.el <= -35 ? pose.el <= -28 : t.el >= 38 ? pose.el >= 31 : Math.abs(dEl) <= 9;
+  if (!elOk) {
+    if (S.front) return dEl > 0 ? 'اخفض ذقنك قليلًا' : 'ارفع ذقنك قليلًا';
+    if (dEl > 0) return t.el >= 30 ? 'ارفع الهاتف فوق الرأس ووجّهه نحو الوجه' : 'ارفع الهاتف قليلًا';
+    return t.el <= -30 ? 'أنزل الهاتف تحت الذقن ووجّهه إلى الأعلى' : 'أنزل الهاتف قليلًا';
+  }
+  const azOk = Math.abs(t.az) >= 80 ? (Math.sign(pose.az) === Math.sign(t.az) && Math.abs(pose.az) >= 66) : Math.abs(dAz) <= 8;
+  if (!azOk) {
+    if (S.front) return 'أدر رأسك ببطء إلى ' + (dAz > 0 ? 'اليمين' : 'اليسار');
+    const far = Math.abs(t.az) >= 60 && Math.abs(dAz) > 15 ? (Math.abs(t.az) >= 80 ? ' حتى ترى الأذن' : '') : '';
+    return 'تحرّك بالهاتف ببطء إلى ' + (dAz > 0 ? 'يمينك' : 'يسارك') + far;
+  }
+  return S.front ? 'ثبّت رأسك' : 'ثبّت الهاتف هنا';
 }
 
 function evaluate(f) {
-  const out = { level: 'bad', note: 'ضع الوجه داخل الإطار', guide: '', match: null, target: null, dwell: 0 };
-  if (!f || !f.found) { out.guide = S.front ? 'وجّه الكاميرا إلى الوجه' : 'وجّه الهاتف إلى وجه المريض'; return out; }
+  const s = stepNow(), out = { level: 'bad', note: 'ضع الوجه داخل الإطار', guide: '', match: null, target: null, dwell: 0 };
+  if (!f || !f.found) { out.guide = S.front ? 'وجّه الكاميرا إلى وجهك' : 'وجّه الهاتف إلى وجه المريض'; return out; }
   const sizeRel = (f.bbox[3] - f.bbox[1]) / (2 * G.r);
-  const { match, target } = nearestUnfilled(f.pose, sizeRel);
-  out.target = target;
-  const closeMode = !!(match && match.close);
+  out.target = stepTarget(s);
+  const match = S.hold ? null : matchStation(f.pose, sizeRel);
+  const closeMode = !!(match && match.close) || !!(out.target && out.target.close && sizeRel > 1.1);
   const fcx = (f.bbox[0] + f.bbox[2]) / 2, fcy = (f.bbox[1] + f.bbox[3]) / 2;
   const off = Math.hypot(fcx - G.cx, fcy - G.cy) / G.r;
   const issue = (level, note) => { out.level = level; out.note = note; return out; };
-  out.guide = guideText(target, f.pose);
+  out.guide = stepGuide(s, out.target, f.pose, sizeRel);
   if (!f.inFrame && !closeMode) return issue('bad', 'ضع الوجه داخل الإطار');
   if (!closeMode && off > .6 + .3 * Math.min(1, Math.abs(f.pose.az) / 80)) return issue('warn', 'ضع الوجه داخل الإطار');
   if (!closeMode) {
     if (sizeRel < .6) return issue('warn', 'اقترب قليلًا');
-    const wantsClose = target && target.close && Math.abs(f.pose.az) < 14 && Math.abs(f.pose.el) < 14;
-    if (sizeRel > 1.16 && !wantsClose) return issue('warn', 'ابتعد قليلًا');
-    if (sizeRel > 1.16 && wantsClose) return issue('warn', 'اقترب أكثر من العينين');
+    if (sizeRel > 1.16) return issue('warn', 'ابتعد قليلًا');
   }
   const q = f.q;
   if (q.motion > .4) return issue('warn', 'أبطئ');
-  if (q.bright < .24) return issue('warn', 'الإضاءة ضعيفة');
+  if (q.bright < .24) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
   if (q.bright > .84 || q.clip > .22) return issue('warn', 'الإضاءة قوية جدًا');
   if (!q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
-  if (q.eyesClosed) return issue('warn', 'المريض أغمض عينيه');
+  if (q.eyesClosed) return issue('warn', S.front ? 'افتح عينيك' : 'المريض أغمض عينيه');
   if (q.jaw > .3) return issue('warn', 'أغلق الفم');
+  if (s && s.k === 'prep') {
+    if (Math.abs(f.pose.az) > 15 || Math.abs(f.pose.el) > 15) { out.level = 'neutral'; out.note = 'قابِل الوجه مباشرة'; return out; }
+    out.level = 'ready'; out.note = 'ممتاز: المسافة والإضاءة مناسبتان'; out.guide = 'ثبات لحظة…'; return out;
+  }
   if (match) { out.match = match; out.level = 'ready'; out.note = match.close ? 'ثبّت… لقطة العينين' : 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
   out.level = 'neutral';
-  const remaining = S.stations.filter(s => !s.done).length;
-  if (!remaining) { out.note = 'اكتمل التصوير'; out.guide = 'اضغط «إنهاء» للمتابعة'; return out; }
-  const near = S.stations.find(s => s.done && !s.close && stationDist(s, f.pose) <= TOL);
-  out.note = near ? 'التُقطت هذه الزاوية، تابع' : (target && target.close ? 'لقطة العينين عن قرب' : 'تابع بهدوء');
+  const near = S.stations.find(x => x.done && !x.close && stationDist(x, f.pose) <= TOL);
+  out.note = near ? 'التُقطت هذه الزاوية، تابع' : 'تابع بهدوء';
   return out;
 }
 
@@ -742,6 +967,8 @@ const Capture = {
   async begin(mode) {
     this.stop();
     S.mode = mode; S.stations = buildStations(); S.shots.forEach(s => URL.revokeObjectURL(s.url)); S.shots = []; S.t0 = 0; S.tFirst = 0; S.captureSecs = 0;
+    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = [];
+    $('#skipBtn').hidden = true; $('#camVoice').hidden = !Voice.ok(); $('#stepDone').classList.remove('show');
     Proc.reset();
     $('#strip').innerHTML = '<span class="empty">الصور الملتقطة تظهر هنا</span>';
     this.updateCounters();
@@ -833,7 +1060,7 @@ const Capture = {
     }
     $('#camOverlay').hidden = true;
     this.src = new VideoSource(vid, lm, kind);
-    this.run();
+    this.run(); this.showIntro();
   },
 
   async startDemo() {
@@ -843,7 +1070,7 @@ const Capture = {
     catch (e) { const o = this.overlay('<div class="ov-card"><h3>تعذّر تحميل العرض التوضيحي</h3><p>تحقّق من الاتصال ثم أعد المحاولة.</p><button class="btn primary" id="ovRetry">إعادة المحاولة</button><div class="err"></div></div>'); o.querySelector('.err').textContent = String(e.message || e); o.querySelector('#ovRetry').onclick = () => this.begin('demo'); return; }
     if (S.mode !== 'demo' || $('#scr-camera').hidden) return;
     $('#camOverlay').hidden = true;
-    this.run();
+    this.run(); this.showIntro();
   },
 
   run() {
@@ -855,6 +1082,18 @@ const Capture = {
       const f = this.src.frame(now, dt);
       if (f && f.found && !S.t0) S.t0 = now;
       const ev = evaluate(f);
+      const s = stepNow();
+      // the preparation step: the face straight, well lit and the right size for a moment
+      if (s && s.k === 'prep' && !S.hold) {
+        if (ev.level === 'ready') { this.prepT = (this.prepT || 0) + dt * 1000; ev.dwell = this.prepT / 900; if (this.prepT >= 900) { this.prepT = 0; this.completeStep(); } }
+        else this.prepT = 0;
+      }
+      if (s && !S.hold) {
+        const canSkip = stepCanSkip(s) && now - (this.lastShotT || now) > 6000;
+        if ($('#skipBtn').hidden === canSkip) $('#skipBtn').hidden = !canSkip;
+        // say the line out loud once it has held for a moment (the doctor is looking at the patient, not the screen)
+        if (ev.guide && ev.level !== 'ready') { if (ev.guide !== this.gPend) { this.gPend = ev.guide; this.gSince = now; } else if (now - this.gSince > 1500) Voice.say(ev.guide); }
+      }
       // dwell → capture
       if (ev.level === 'ready' && ev.match && now > this.cooldown) {
         if (this.dwellSt === ev.match) this.dwellT += dt * 1000; else { this.dwellSt = ev.match; this.dwellT = 0; }
@@ -883,7 +1122,7 @@ const Capture = {
   setupTorch() {
     const b = $('#camTorch'), tr = this.stream && this.stream.getVideoTracks()[0];
     let caps = {}; try { caps = (tr && tr.getCapabilities && tr.getCapabilities()) || {}; } catch (e) {}
-    this.torchOn = false; b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.hidden = !caps.torch;
+    this.torchOn = false; b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.hidden = !caps.torch; this.torchAvail = !!caps.torch;
     b.onclick = async () => {
       const on = !this.torchOn;
       try { await tr.applyConstraints({ advanced: [{ torch: on }] }); this.torchOn = on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
@@ -891,7 +1130,7 @@ const Capture = {
     };
   },
   stop() {
-    $('#camTorch').hidden = true; this.torchOn = false;
+    $('#camTorch').hidden = true; this.torchOn = false; Voice.stop(); clearTimeout(this.stepT); clearTimeout(this.goT);
     this.running = false; this.liveToken = null; cancelAnimationFrame(this.raf);
     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
     const vid = $('#vid'); vid.onended = null; try { vid.pause(); } catch (e) {} vid.srcObject = null;
@@ -909,7 +1148,47 @@ const Capture = {
     this.updateCounters();
     try { const r = await this.src.grab(f.bbox, st.close); shot.blob = r.blob; shot.w = r.w; shot.h = r.h; shot.url = URL.createObjectURL(r.blob); } catch (e) { shot.url = ''; }
     this.addThumb(shot);
-    if (S.stations.every(s => s.done)) this.allDone();
+    this.lastShotT = performance.now();
+    const s = stepNow();
+    if (s && !S.hold && s.order.length && s.order.every(x => x.done)) this.completeStep();
+    else if (S.stations.every(x => x.done)) this.completeStep();
+  },
+  // a step is complete: a check in the middle, a chime, then the next step's card
+  completeStep() {
+    const s = stepNow(); if (!s) return;
+    S.hold = true; $('#skipBtn').hidden = true; this.dwellSt = null; this.dwellT = 0;
+    if (s.k !== 'prep') {
+      chime(); try { navigator.vibrate?.([20, 50, 20]); } catch (e) {}
+      const d = $('#stepDone'); $('#stepDoneTxt').textContent = 'اكتملت: ' + s.name; d.classList.add('show');
+      setTimeout(() => d.classList.remove('show'), 1150);
+    }
+    clearTimeout(this.stepT);
+    this.stepT = setTimeout(() => {
+      if ($('#scr-camera').hidden) return;
+      do { S.si++; } while (S.steps[S.si] && S.steps[S.si].order.every(x => x.done));   // a step already filled on the way is passed
+      this.updateCounters();
+      if (!S.steps[S.si]) { this.allDone(); return; }
+      this.showIntro();
+    }, s.k === 'prep' ? 300 : 1250);
+  },
+  showIntro() {
+    const s = stepNow(); if (!s) return;
+    const T = STEP_TXT[s.k], total = S.steps.length - 1;
+    S.hold = true; S.trail = []; this.updateCounters();
+    const icPhone = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>';
+    const icSay = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg>';
+    const body = s.k === 'prep'
+      ? `<ul class="check">${S.front ? `<li>${T.self}</li>` : `<li>${T.doc}</li><li>${T.pat}</li>`}<li>${S.front ? 'ثبّت وجهك داخل الدائرة لحظة، وسيُفحص الضوء والمسافة.' : 'وجّه الهاتف إلى الوجه داخل الدائرة، وسيُفحص الضوء والمسافة.'}</li></ul>`
+      : `<div class="say">${S.front ? `<div><i>${icPhone}</i><span>${T.self}</span></div>` : `<div><i>${icPhone}</i><span>${T.doc}</span></div><div class="patient"><i>${icSay}</i><span>${T.pat}</span></div>`}</div>`;
+    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٦ خطوات قصيرة · نحو دقيقة ونصف</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${stepIllo(s.k)}${body}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : 'ابدأ الخطوة'}</button>${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
+    Voice.say(T.say, true);
+    const go = () => {
+      clearTimeout(this.goT); if (o.hidden) return;
+      o.hidden = true; S.hold = false; this.lastShotT = performance.now(); this.gPend = null;
+      if (s.k !== 'prep') Voice.say(S.front ? T.self : T.doc, true);
+    };
+    o.querySelector('#ovGo').onclick = go;
+    clearTimeout(this.goT); if (S.mode === 'demo') this.goT = setTimeout(go, 2600);
   },
   addThumb(shot) {
     const strip = $('#strip'); strip.querySelector('.empty')?.remove();
@@ -932,20 +1211,28 @@ const Capture = {
     return n >= MIN_SHOTS && eyes && chin >= 2;
   },
   updateCounters() {
-    const n = S.shots.length, T = S.stations.length || 32;
-    $('#cntTxt').textContent = `${ar(n)} / ${ar(T)}`; $('#cntPct').textContent = `${ar(Math.round(n / T * 100))}٪`;
-    $('#cntRing').style.strokeDashoffset = 94.25 * (1 - n / T);
+    const n = S.shots.length, T = S.stations.length || 32, s = stepNow(), steps = S.steps || [];
+    const segs = $('#segs'), real = steps.slice(1);
+    if (segs.children.length !== real.length) segs.innerHTML = real.map(() => '<i><b></b></i>').join('');
+    real.forEach((st, k) => { const el = segs.children[k], dn = stepDone(st); el.classList.toggle('done', S.si > k + 1 || dn === st.order.length); el.firstChild.style.width = (dn / st.order.length * 100) + '%'; });
+    if (s) {
+      $('#sbName').textContent = s.k === 'prep' ? 'التحضير' : s.name;
+      $('#sbCount').textContent = s.order.length ? `${ar(stepDone(s))} / ${ar(s.order.length)}` : '';
+      $('#sbWhoTxt').textContent = STEP_TXT[s.k].who;
+      $('#sbIdx').textContent = s.k === 'prep' ? '' : `الخطوة ${ar(S.si)} من ${ar(real.length)}`;
+    } else { $('#sbName').textContent = 'اكتمل التصوير'; $('#sbCount').textContent = `${ar(n)} / ${ar(T)}`; $('#sbWhoTxt').textContent = 'جاهز للبناء'; $('#sbIdx').textContent = ''; }
     const eyes = S.stations.some(s => s.close && s.done), chin = S.stations.filter(s => s.band === 'chin' && s.done).length;
     const rm = $('#reqMin'); rm.textContent = `الحد الأدنى ${ar(Math.min(n, MIN_SHOTS))}/${ar(MIN_SHOTS)}`; rm.classList.toggle('met', n >= MIN_SHOTS);
     const re = $('#reqEyes'); re.textContent = eyes ? 'العينان ✓' : 'العينان عن قرب'; re.classList.toggle('met', eyes);
     const rc = $('#reqChin'); rc.textContent = `تحت الذقن ${ar(Math.min(chin, 2))}/٢`; rc.classList.toggle('met', chin >= 2);
-    const fb = $('#finishBtn'); fb.disabled = !this.canFinish();
-    // ETA from the measured pace
-    const left = T - n; let eta;
-    if (n >= 3 && S.tFirst) { const rate = (n - 1) / Math.max(1, (performance.now() - S.tFirst) / 1000); eta = left / Math.max(.25, rate); } else eta = left * 1.25;
-    $('#eta').innerHTML = left ? `متبقٍ نحو <b>${fmtDur(eta)}</b> للتصوير الكامل` : '<b>اكتملت كل الزوايا</b>';
+    $('#finishBtn').disabled = !this.canFinish();
+    // time left = what is left of each step at its measured pace
+    let eta = 0; steps.forEach((st, k) => { if (k < S.si || !st.order.length) return; eta += st.secs * (1 - stepDone(st) / st.order.length); });
+    $('#eta').innerHTML = eta > 1 ? `متبقٍ نحو <b>${fmtDur(eta)}</b>` : '<b>اكتملت كل الزوايا</b>';
   },
   allDone() {
+    S.hold = true; S.si = S.steps.length; this.updateCounters();
+    Voice.say('اكتمل التصوير. اضغط إنهاء.', true);
     chime(); $('#finishBtn').classList.add('pulse');
     if (S.mode === 'demo') { clearTimeout(this.autoT); this.autoT = setTimeout(() => { if (!$('#scr-camera').hidden && S.mode === 'demo') this.finish(); }, 2200); }
   },
@@ -957,6 +1244,7 @@ const Capture = {
   },
 };
 $('#finishBtn').onclick = () => Capture.finish();
+$('#skipBtn').onclick = () => Capture.completeStep();
 $('#camClose').onclick = () => { Capture.stop(); clearTimeout(Capture.autoT); show('start'); };
 $('#camFlip').onclick = async () => { if (S.mode !== 'live') return; Capture.stop(); $('#camFlip').disabled = false; await Capture.startLive(!S.front); };
 for (const id of ['#vidCapture', '#vidPick']) $(id).onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) Capture.startFile(f); };
@@ -982,6 +1270,22 @@ const Tracker = {
     return this.p;
   },
 };
+
+/* The tracker's angle is not the true angle: past ~40° MediaPipe's head pose shrinks (a head turned 80° reads
+   ~55°) and the height fades as the head turns. Measured 2026-12-16 by rendering the default head at known angles
+   and reading the tracker on that video ([true az, true el, read az, read el] × 135). The pose the guide uses is the
+   read pose mapped back through this table (4 nearest, inverse-distance) — without it the side stations are
+   never reached by a real camera. */
+const POSE_CAL = [-70,-40,-53,-7,-60,-40,-51,-12,-50,-40,-48,-24,-40,-40,-43,-29,-30,-40,-37,-34,-20,-40,-26,-38,-10,-40,-14,-42,0,-40,-1,-41,10,-40,14,-40,20,-40,29,-38,30,-40,38,-33,40,-40,47,-26,50,-40,54,-20,-80,-30,-65,-3,-60,-30,-54,-9,-50,-30,-50,-16,-40,-30,-43,-24,-30,-30,-35,-28,-20,-30,-25,-29,-10,-30,-13,-30,0,-30,-1,-29,10,-30,12,-30,20,-30,26,-30,30,-30,37,-27,40,-30,45,-20,50,-30,52,-12,-70,-22,-61,-6,-60,-22,-54,-10,-50,-22,-51,-13,-40,-22,-42,-19,-30,-22,-33,-20,-20,-22,-24,-22,-10,-22,-13,-22,0,-22,1,-20,10,-22,12,-22,20,-22,23,-22,30,-22,36,-20,40,-22,45,-15,50,-22,51,-10,60,-22,56,-6,70,-22,62,-3,-80,-10,-68,0,-70,-10,-58,1,-60,-10,-53,-1,-50,-10,-48,-5,-40,-10,-40,-8,-30,-10,-31,-8,-20,-10,-22,-9,-10,-10,-11,-8,0,-10,1,-8,10,-10,12,-8,20,-10,22,-9,30,-10,34,-9,40,-10,41,-9,50,-10,48,-4,60,-10,54,-3,70,-10,60,-3,-80,0,-62,1,-70,0,-56,1,-60,0,-50,3,-50,0,-43,1,-40,0,-38,1,-30,0,-30,0,-20,0,-20,1,-10,0,-10,1,0,0,0,2,10,0,11,1,20,0,22,0,30,0,32,0,40,0,40,1,50,0,45,0,60,0,52,-2,70,0,54,-2,80,0,49,-1,-70,10,-52,4,-60,10,-49,5,-50,10,-45,7,-40,10,-38,9,-30,10,-29,8,-20,10,-19,10,-10,10,-10,12,0,10,-1,12,10,10,10,11,20,10,21,10,30,10,30,8,40,10,36,8,50,10,44,6,60,10,49,3,70,10,50,3,80,10,49,1,-70,22,-52,8,-60,22,-49,10,-50,22,-44,12,-40,22,-37,16,-30,22,-30,18,-20,22,-20,20,-10,22,-12,23,0,22,0,24,10,22,9,24,20,22,19,22,30,22,30,18,40,22,37,16,50,22,44,12,60,22,47,10,70,22,49,7,80,22,52,3,85,22,58,2,-60,30,-49,15,-50,30,-45,18,-40,30,-38,21,-30,30,-30,25,-20,30,-22,28,-10,30,-12,30,0,30,0,31,10,30,9,31,20,30,20,28,30,30,31,24,40,30,39,21,50,30,43,16,60,30,46,13,70,30,49,10,80,30,60,5,85,30,54,3,-50,40,-45,24,-40,40,-41,27,-30,40,-34,31,-20,40,-23,35,-10,40,-12,38,0,40,0,39,10,40,12,38,20,40,23,36,30,40,32,32,40,40,40,25,50,40,41,23,60,40,46,18];
+function calibratePose(ra, re) {
+  const best = [[1e9, 0, 0], [1e9, 0, 0], [1e9, 0, 0], [1e9, 0, 0]];
+  for (let i = 0; i < POSE_CAL.length; i += 4) {
+    const d = (POSE_CAL[i + 2] - ra) ** 2 + (POSE_CAL[i + 3] - re) ** 2;
+    if (d < best[3][0]) { best[3] = [d, POSE_CAL[i], POSE_CAL[i + 1]]; best.sort((a, b) => a[0] - b[0]); }
+  }
+  let W = 0, az = 0, el = 0; for (const [d, a, e] of best) { const w = 1 / (d + .5); W += w; az += w * a; el += w * e; }
+  return { az: az / W, el: el / W };
+}
 
 // Live camera or a recorded clip: real face tracking, real quality checks.
 class VideoSource {
@@ -1047,11 +1351,11 @@ class VideoSource {
     const sharpOk = lapVar >= Math.max(5, .38 * this.sharpRef);
     const bs = {}; (res.faceBlendshapes && res.faceBlendshapes[0] ? res.faceBlendshapes[0].categories : []).forEach(c => bs[c.categoryName] = c.score);
     const bl = bs.eyeBlinkLeft || 0, br = bs.eyeBlinkRight || 0;
-    const eyesClosed = Math.abs(this.az) < 35 ? (bl + br) / 2 > .5 : Math.min(bl, br) > .55;
+    const eyesClosed = Math.abs(this.az) < 28 ? (bl + br) / 2 > .5 : Math.min(bl, br) > .55;
     const bright = sum / (N * N) / 255;
     const q = { bright, clip: clip / (N * N), sharpOk, motion: this.motion, eyesClosed, jaw: bs.jawOpen || 0, score: clamp(lapVar / Math.max(1, this.sharpRef), .5, 1) };
     this.raw = [rx0, ry0, rx1, ry1];
-    this.last = { found: true, pts: P, vis: null, bbox, inFrame, pose: { az: this.az, el: this.el }, q };
+    this.last = { found: true, pts: P, vis: null, bbox, inFrame, pose: calibratePose(this.az, this.el), raw: { az: this.az, el: this.el }, q };
     return this.last;
   }
   async grab(_bbox, close) {
@@ -1141,34 +1445,28 @@ const DemoProto = {
     this.t = 0; this.prev = null; this.motion = 0; this.light = 1;
   },
   resize() {
-    const W = G.W, Hh = G.H; this.renderer.setSize(W, Hh, false); this.cam.aspect = W / Hh; this.cam.updateProjectionMatrix();
+    const W = G.W, Hh = G.H; this.renderer.setSize(W, Hh, false); this.cam.aspect = W / Hh;
+    this.cam.setViewOffset(W, Hh, 0, Hh / 2 - G.cy, W, Hh);   // the head sits in the guide circle, not mid-screen
+    this.cam.updateProjectionMatrix();
     // distance at which the face fills ~85% of the guide circle
     this.dNorm = this.faceH * Hh / (2 * Math.tan(25 * DEG) * .86 * 2 * G.r);
   },
   buildPath() {
-    const W = [], st = id => S.stations[id];
-    const find = (band, az) => S.stations.find(s => s.band === band && s.az === az);
+    // the virtual phone follows the same six steps as a doctor would, with a few slips on the way
+    const W = [], find = (band, az) => S.stations.find(s => s.band === band && s.az === az);
     const add = (s, extra = {}) => W.push(Object.assign({ az: s.az, el: s.el, d: s.close ? 'close' : 'norm', st: s }, extra));
-    W.push({ az: 0, el: 0, d: 'norm', ox: 1, st: null, hold: 1.3, speed: 60 });            // camera pointed beside the patient first
-    add(find('mid', 0));
-    add(find('eyes', 0));
-    for (const a of [20, 40]) add(find('mid', a));
-    add(find('mid', 60), { ev: 'fast' });
-    add(find('mid', 80));
-    for (const a of [60, 40, 20]) add(find('up', a));
-    add(find('up', 0), { ev: 'dim' });
-    for (const a of [-20, -40, -60]) add(find('up', a));
-    for (const a of [-20, -40]) add(find('mid', a));
-    add(find('mid', -60), { ev: 'blink' });
-    add(find('mid', -80));
-    for (const a of [-60, -40, -20]) add(find('down', a));
-    W.push({ az: 0, el: -22, d: 'far', st: null, hold: 1.2 });                               // drifted too far back
-    add(find('down', 0));
-    for (const a of [20, 40, 60]) add(find('down', a));
-    for (const a of [50, 25]) add(find('chin', a));
-    add(find('chin', 0), { ev: 'mouth' });
-    for (const a of [-25, -50]) add(find('chin', a));
-    add(find('top', -40)); add(find('top', 0), { ev: 'blur' }); add(find('top', 40));
+    W.push({ az: 0, el: 0, d: 'norm', ox: 1, st: null, hold: .8, speed: 60 });              // pointed beside the patient first
+    W.push({ az: 0, el: 0, d: 'norm', st: null, waitStep: 'prep' });                         // prep: straight ahead until it passes
+    add(find('mid', 0)); add(find('up', 0)); add(find('up', 20)); add(find('mid', 20), { ev: 'blink' });
+    add(find('down', 20)); add(find('down', 0)); add(find('down', -20)); add(find('mid', -20)); add(find('up', -20));
+    add(find('mid', 40)); add(find('mid', 60), { ev: 'fast' }); add(find('mid', 80));
+    add(find('mid', -40)); add(find('mid', -60)); add(find('mid', -80));
+    add(find('up', -60)); add(find('up', -40)); add(find('top', -40)); add(find('top', 0), { ev: 'blur' }); add(find('top', 40)); add(find('up', 40), { ev: 'dim' }); add(find('up', 60));
+    add(find('down', 60)); add(find('down', 40)); add(find('chin', 50)); add(find('chin', 25));
+    W.push({ az: 0, el: -38, d: 'far', st: null, hold: 1.2 });                               // drifted too far back
+    add(find('chin', 0), { ev: 'mouth' }); add(find('chin', -25)); add(find('chin', -50)); add(find('down', -40)); add(find('down', -60));
+    W.push({ az: 0, el: 0, d: 'norm', st: null, hold: .3 });
+    add(S.stations.find(s => s.close));
     this.path = W; this.i = 0; this.phase = 'move'; this.segT = 0;
     this.cur = { az: 0, el: 0, d: 2.2, ox: 1 }; this.from = { ...this.cur }; this.evUntil = 0; this.evKind = null; this.arrived = 0;
     this.setSeg();
@@ -1186,15 +1484,15 @@ const DemoProto = {
   frame(now, dt) {
     this.t += dt;
     const w = this.path[this.i];
-    if (w) {
+    if (w && !S.hold) {
       if (this.phase === 'move') {
         this.segT += dt; const k = ease(clamp(this.segT / this.segDur, 0, 1));
         for (const key of ['az', 'el', 'd', 'ox']) this.cur[key] = lerp(this.from[key], this.to[key], k);
         if (this.segT >= this.segDur) { this.phase = 'hold'; this.arrived = this.t; if (w.ev) { this.evKind = w.ev; this.evUntil = this.t + ({ dim: 1.6, blink: 1.0, mouth: 1.1, blur: 1.0, fast: 1.0 })[w.ev]; } }
       } else {
         const held = this.t - this.arrived;
-        const doneHere = w.st ? w.st.done : held >= (w.hold || 1);
-        if ((doneHere && held > .22) || held > 4) { this.i++; if (this.path[this.i]) this.setSeg(); }
+        const doneHere = w.st ? w.st.done : w.waitStep ? stepNow()?.k !== w.waitStep : held >= (w.hold || 1);
+        if ((doneHere && held > .22) || (held > 4 && !w.waitStep)) { this.i++; if (this.path[this.i]) this.setSeg(); }
       }
     }
     if (this.evKind && this.t > this.evUntil) this.evKind = null;
@@ -1472,6 +1770,6 @@ $('#dBack').onclick = () => show('viewer');
 $('#dNew').onclick = () => { Proc.reset(); Viewer.teardown(); $('#consent').checked = false; $('#startBtn').disabled = true; show('start'); };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'live' && !$('#scr-camera').hidden) { /* the browser pauses the track itself */ } });
-window.__proto = { S, Proc, Viewer, Capture, show };
+window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G };
 </script>
 </body></html>
