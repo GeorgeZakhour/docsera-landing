@@ -283,6 +283,13 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 .intro .check { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; text-align: start; font-size: 14px; }
 .intro .check li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; }
 .intro .check li::before { content: "✓"; color: var(--ok); font-weight: 800; }
+.ill3d-host { position: relative; width: 100%; max-width: 340px; justify-self: center; border-radius: 16px; overflow: hidden; background: radial-gradient(90% 80% at 50% 40%, #213a3d 0%, #0d1a1c 100%); }
+.ill3d-host svg.ill { display: block; }
+.ill3d-host canvas { display: block; width: 100%; height: 100%; }
+.ill3d-lab { position: absolute; transform: translate(-50%, -50%); font-size: 11.5px; font-weight: 800; color: #E9FBFB; background: rgba(6,24,26,.72); border: 1px solid rgba(42,208,210,.45); padding: 1px 8px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
+.ill3d-lab.face { color: #FFE3B0; border-color: rgba(255,214,140,.5); }
+.ill3d-lab.phone { color: #8FEDEE; }
+.intro .opt { font-size: 12.5px; color: #FFE3B0; }
 .stepdone { position: absolute; left: 50%; top: 41%; transform: translate(-50%, -50%) scale(.8); opacity: 0; pointer-events: none; display: grid; justify-items: center; gap: 8px; transition: opacity .25s, transform .35s cubic-bezier(.2,.9,.25,1.2); }
 .stepdone.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .stepdone span { width: 74px; height: 74px; border-radius: 50%; background: var(--ok); color: #053321; display: grid; place-items: center; box-shadow: 0 0 0 10px rgba(61,220,151,.18), 0 10px 30px rgba(0,0,0,.4); }
@@ -599,7 +606,7 @@ function buildStations() {
   // behind the head and over the crown (founder 2026-12-16): no face is visible there, the phone's own motion
   // sensors place it (see Motion). Ids after the eyes so the first 32 keep their numbers (server masks, app).
   for (const az of [-110, -140, 180, 140, 110]) add(az, 5, 'back');
-  add(135, 55, 'crown'); add(180, 85, 'crown'); add(-135, 55, 'crown');
+  add(180, 85, 'crown');                                              // ONE shot straight over the crown, phone flat
   return st;
 }
 const wrapDeg = a => ((a % 360) + 540) % 360 - 180;
@@ -620,8 +627,8 @@ function buildSteps(st) {
       order: [f('mid', 0), f('up', 0), f('up', 20), f('mid', 20), f('down', 20), f('down', 0), f('down', -20), f('mid', -20), f('up', -20)] },
     { k: 'orbit', name: 'حول الرأس', mover: 'phone', band: [-12, 12], secs: 20, min: 4,
       order: [f('mid', 40), f('mid', 60), f('mid', 80), f('mid', -40), f('mid', -60), f('mid', -80)] },
-    { k: 'back', name: 'الخلف والقمّة', mover: 'phone', secs: 25, min: 5, sensor: true,
-      order: [f('back', -110), f('back', -140), f('back', 180), f('back', 140), f('back', 110), f('crown', 135), f('crown', 180), f('crown', -135)] },
+    { k: 'back', name: 'الخلف والقمّة', mover: 'phone', secs: 20, min: 4, sensor: true, optional: true,
+      order: [f('back', -110), f('back', -140), f('back', 180), f('back', 140), f('back', 110), f('crown', 180)] },
     { k: 'high', name: 'من الأعلى', mover: 'phone', band: [13, 52], secs: 18, min: 5,
       order: [f('up', -60), f('up', -40), f('top', -40), f('top', 0), f('top', 40), f('up', 40), f('up', 60)] },
     { k: 'low', name: 'من الأسفل', mover: 'phone', band: [-52, -13], secs: 22, min: 6,
@@ -658,7 +665,8 @@ const Motion = {
       if (e.alpha == null || e.beta == null) return;
       const A = e.alpha * DEG, B = e.beta * DEG, Gm = (e.gamma || 0) * DEG, cA = Math.cos(A), sA = Math.sin(A), cB = Math.cos(B), sB = Math.sin(B), cG = Math.cos(Gm), sG = Math.sin(Gm);
       // the back camera looks along the device's −Z; device Z in the earth frame = the 3rd column of R(alpha, beta, gamma)
-      const fx = -(cG * sA * sB + cA * sG), fy = -(sA * sG - cA * cG * sB), fz = -(cB * cG);
+      const k = S.front ? 1 : -1;      // the back camera looks along the device's −Z, the front one along +Z
+      const fx = k * (cG * sA * sB + cA * sG), fy = k * (sA * sG - cA * cG * sB), fz = k * (cB * cG);
       const h = Math.atan2(fx, fy) / DEG, pd = -Math.asin(clamp(fz, -1, 1)) / DEG, now = performance.now();
       if (this.h !== null) this.rate = lerp(this.rate, Math.abs(wrapDeg(h - this.h)) / Math.max(.008, (now - this.t) / 1000), .3);
       this.h = h; this.pd = pd; this.t = now; this.ok = true;
@@ -690,7 +698,7 @@ const STEP_TXT = {
     who: 'تحضير', title: 'قبل أن نبدأ',
     doc: 'اجلس المريض أمام إضاءة هادئة متساوية، على بعد ذراع منك.',
     pat: 'أبعد الشعر عن الجبهة والأذنين، انزع النظارة، الفم مغلق.',
-    self: 'اجلس أمام إضاءة هادئة، أبعد الشعر عن جبهتك، انزع النظارة، والفم مغلق.',
+    self: 'ننصح بالكاميرا الخلفية ومساعدة شخص آخر: التصوير أسهل والنموذج أدق. وإن صوّرت وحدك: اجلس أمام إضاءة هادئة، أبعد الشعر عن جبهتك، انزع النظارة، والفم مغلق.',
     say: 'نبدأ بالتحضير. اجلس المريض أمام إضاءة هادئة، وأبعد الشعر عن الجبهة.' },
   circle: {
     who: 'الهاتف ثابت · المريض يتحرّك', title: 'دائرة الوجه',
@@ -706,10 +714,10 @@ const STEP_TXT = {
     say: 'حول الرأس. المريض ينظر أمامه، وأنت تدور بالهاتف إلى يمينك ببطء حتى الأذن.' },
   back: {
     who: 'المريض ثابت · الهاتف يدور خلفه', title: 'الخلف والقمّة',
-    doc: 'من أذنه اليمنى دُر بالهاتف ببطء خلف الرأس حتى أذنه اليسرى، ثم ارفعه فوق الرأس ووجّهه إلى الأسفل نحو القمّة. الوجه لا يظهر هنا، والهاتف يعرف مكانه من حركته.',
+    doc: 'امشِ خلف المريض ببطء، والهاتف قائم بمستوى رأسه وشاشته نحوك، من أذن إلى أذن. ثم ارفعه فوق رأسه مسطّحًا، الشاشة إلى الأعلى.',
     pat: 'قل للمريض: ابقَ ثابتًا تمامًا ولا تلتفت.',
-    self: 'هذه الخطوة لا تُصوَّر وحدك: اطلب من شخص آخر أن يمسك الهاتف بالكاميرا الخلفية.',
-    say: 'الخلف والقمّة. دُر بالهاتف ببطء خلف الرأس، ثم ارفعه فوق القمّة.' },
+    self: 'أسهل بمساعدة شخص آخر. وحدك: مرّر الهاتف ببطء حول مؤخرة رأسك وشاشته نحو رأسك، ثم فوق رأسك، واتبع الأصوات.',
+    say: 'الخلف والقمّة. امشِ خلف المريض ببطء، والهاتف بمستوى رأسه.' },
   high: {
     who: 'المريض ثابت · الهاتف يتحرّك', title: 'من الأعلى',
     doc: 'ارفع الهاتف فوق مستوى الرأس ووجّهه نحو الوجه، ثم انتقل به من يسارك إلى يمينك.',
@@ -745,22 +753,164 @@ function stepIllo(k) {
   return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true">${head(150, 78, 1.25)}<rect x="96" y="22" width="108" height="112" rx="26" fill="none" stroke="#2AD0D2" stroke-width="2" stroke-dasharray="6 6"><animate attributeName="stroke-dashoffset" values="0;24" dur="1.2s" repeatCount="indefinite"/></rect><g transform="translate(250 78)">${phone}<animateTransform attributeName="transform" type="translate" values="262 78;226 78;262 78" dur="2.6s" repeatCount="indefinite"/></g></svg>`;
 }
 
-/* spoken guidance: only with an Arabic voice on the device (a foreign voice reading Arabic helps no one) */
-const Voice = {
-  on: true, last: '', lastT: 0,
-  voice() { try { return speechSynthesis.getVoices().find(v => /^ar([-_]|$)/i.test(v.lang)) || null; } catch (e) { return null; } },
-  ok() { return !!(window.speechSynthesis && this.voice()); },
-  say(t, force) {
-    if (!this.on || !t || !window.speechSynthesis) return;
-    const v = this.voice(); if (!v) return;
-    const now = performance.now();
-    if (!force && (now - this.lastT < 2600 || (t === this.last && now - this.lastT < 9000))) return;
-    try { if (force) speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.voice = v; u.lang = v.lang; u.rate = 1.02; speechSynthesis.speak(u); this.last = t; this.lastT = now; } catch (e) {}
-  },
-  stop() { try { speechSynthesis.cancel(); } catch (e) {} },
+/* ---------------- the step cards' 3D scenes ----------------
+   Each card shows the real default head (light copy: the 5,023 base vertices, ~135 KB) with neck and shoulders,
+   and a phone whose screen and lens are both drawn, its view as a pale cone to the head, moving along the step's
+   path. The founder (2026-12-16): «the drawings don't show how the phone is held». */
+const illoHeads = {};
+function loadIlloHead(g) {
+  if (!illoHeads[g]) illoHeads[g] = (async () => {
+    const meta = await (await fetch(`vendor/heads/${g}/illo.json`)).json();
+    const buf = await fetchBin(`vendor/heads/${g}/illo.bin`, null, 0);
+    const n = meta.n, m = meta.m;
+    return { n, m, pos: new Float32Array(buf, 0, n * 3), col: new Uint8Array(buf, n * 12, n * 3), idx: new Uint16Array(buf.slice(n * 15), 0, m * 3) };
+  })().catch(e => { delete illoHeads[g]; throw e; });
+  return illoHeads[g];
+}
+
+// where the phone goes in each step: [az, el, distance factor] key points (az > 0 = the doctor's right),
+// and how the phone is turned: 'up' = upright, screen to the doctor; 'flat' = lying flat over the crown, screen up
+const ILLO = {
+  prep:   { cam: [42, 14, 96], keys: [[0, 4, 1]], label: 'ثابت أمام الوجه' },
+  circle: { cam: [48, 16, 96], keys: [[0, 2, 1]], head: true, label: 'الهاتف ثابت' },
+  orbit:  { cam: [0, 62, 112], keys: [[0, 0, 1], [45, 0, 1], [85, 0, 1], [45, 0, 1], [0, 0, 1], [-45, 0, 1], [-85, 0, 1], [-45, 0, 1]], sides: true },
+  back:   { cam: [180, 52, 116], keys: [[-90, 2, 1], [-135, 2, 1], [180, 2, 1], [135, 2, 1], [90, 2, 1], [90, 40, 1], [180, 82, .9, 'flat'], [180, 82, .9, 'flat']], back: true },
+  high:   { cam: [62, 10, 112], keys: [[-60, 30, 1], [0, 34, 1], [60, 30, 1], [0, 34, 1]], sides: true },
+  low:    { cam: [62, 6, 112], keys: [[60, -32, 1], [0, -36, 1], [-60, -32, 1], [0, -36, 1]], sides: true },
+  eyes:   { cam: [48, 12, 96], keys: [[0, 2, 1.05], [0, 2, .6], [0, 2, .6], [0, 2, 1.05]] },
 };
-try { speechSynthesis.onvoiceschanged = () => { $('#camVoice').hidden = !Voice.ok(); }; } catch (e) {}
-$('#camVoice').onclick = () => { Voice.on = !Voice.on; if (!Voice.on) Voice.stop(); const b = $('#camVoice'); b.classList.toggle('on', Voice.on); b.setAttribute('aria-pressed', String(Voice.on)); };
+
+const Illo3D = {
+  async mount(host, k) {
+    this.unmount();
+    const spec = ILLO[k]; if (!spec) return;
+    await loadThree();
+    const H = await loadIlloHead(S.gender);
+    if (!host.isConnected) return;
+    const cv = document.createElement('canvas'); cv.className = 'ill3d'; host.appendChild(cv);
+    const W = host.clientWidth || 300, Hh = Math.round(W * .62);
+    const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+    r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(W, Hh, false); r.outputColorSpace = THREE.SRGBColorSpace;
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xf4f8f8, 0x2a3436, 1.05));
+    const key = new THREE.DirectionalLight(0xfff2e6, 1.5); key.position.set(-40, 60, 70); scene.add(key);
+    const rim = new THREE.DirectionalLight(0xbfefff, .6); rim.position.set(30, 30, -60); scene.add(rim);
+    // the head (face toward +Z, up +Y), neck from FLAME, shoulders added
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(H.pos, 3));
+    const col = new Float32Array(H.n * 3); for (let i = 0; i < col.length; i++) col[i] = H.col[i] / 255;
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setIndex(new THREE.BufferAttribute(H.idx, 1)); g.computeVertexNormals();
+    const headPivot = new THREE.Group(); headPivot.position.set(0, -14, -3); scene.add(headPivot);
+    const head = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .62 })); head.position.set(0, 14, 3); headPivot.add(head);
+    // eyes: two dark marks so the face reads at a glance
+    const eyeM = new THREE.MeshBasicMaterial({ color: 0x1b1f22 });
+    for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(.75, 12, 8), eyeM); e.position.set(sx * 3.15, 3.6, 7.6); e.scale.set(1.25, .7, .5); head.add(e); }
+    const yMin = H.pos.reduce((a, v, i) => i % 3 === 1 ? Math.min(a, v) : a, 1e9);
+    const shirt = new THREE.MeshStandardMaterial({ color: 0x4f6f75, roughness: .8 });
+    // shoulders and chest: a bust turned on a lathe (the neck's base, the shoulder line, the chest), flattened front to back
+    const prof = [[0, 2], [6.5, 2], [8, 0], [15, -3.5], [19.5, -7], [20.5, -11], [19, -20], [0, -20]].map(([x, y]) => new THREE.Vector2(x, y));
+    const bust = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), shirt); bust.scale.set(1, 1, .55); bust.position.set(0, yMin - 1, -3); scene.add(bust);
+    // the floor ring and the face's direction
+    const ring = new THREE.Mesh(new THREE.RingGeometry(23, 23.5, 96), new THREE.MeshBasicMaterial({ color: 0x2ad0d2, transparent: true, opacity: .15, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = yMin - 21; scene.add(ring);
+    // the phone: body, screen on the front, lens bump on the back; its back camera looks along local −Z
+    const phone = new THREE.Group();
+    phone.add(new THREE.Mesh(new THREE.BoxGeometry(7.4, 15.2, .9), new THREE.MeshStandardMaterial({ color: 0x1c2b2d, roughness: .35, metalness: .3 })));
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(6.7, 14.4), new THREE.MeshBasicMaterial({ color: 0x2ad0d2 })); scr.position.z = .46; phone.add(scr);
+    const scr2 = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.2), new THREE.MeshBasicMaterial({ color: 0x0b3a3c })); scr2.position.set(0, 2.2, .47); phone.add(scr2);
+    const bump = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, .5, 20), new THREE.MeshStandardMaterial({ color: 0x0a0f10 })); bump.rotation.x = Math.PI / 2; bump.position.set(-1.9, 5.4, -.65); phone.add(bump);
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(.75, 20), new THREE.MeshBasicMaterial({ color: 0x7fe6e8 })); lens.position.set(-1.9, 5.4, -.92); lens.rotation.y = Math.PI; phone.add(lens);
+    const coneG = new THREE.ConeGeometry(1, 1, 28, 1, true); coneG.translate(0, -.5, 0); coneG.rotateX(Math.PI / 2);
+    const cone = new THREE.Mesh(coneG, new THREE.MeshBasicMaterial({ color: 0x2ad0d2, transparent: true, opacity: .13, side: THREE.DoubleSide, depthWrite: false }));
+    phone.scale.setScalar(1.35); scene.add(phone); scene.add(cone);
+    const centre = new THREE.Vector3(0, 2, 0), D = 40;
+    const P = (az, el, k) => new THREE.Vector3(Math.sin(az * DEG) * Math.cos(el * DEG), Math.sin(el * DEG), Math.cos(az * DEG) * Math.cos(el * DEG)).multiplyScalar(D * k).add(centre);
+    // the path, dashed, with a dot at each key point
+    if (spec.keys.length > 1) {
+      const pts = []; for (let i = 0; i < spec.keys.length; i++) { const a = spec.keys[i], b = spec.keys[(i + 1) % spec.keys.length]; for (let t = 0; t < 1; t += .1) pts.push(lerpKey(a, b, t)); }
+      const lg = new THREE.BufferGeometry().setFromPoints(pts.map(q => P(q[0], q[1], q[2])));
+      const line = new THREE.Line(lg, new THREE.LineDashedMaterial({ color: 0x2ad0d2, dashSize: 2, gapSize: 2, transparent: true, opacity: .8 })); line.computeLineDistances(); scene.add(line);
+    }
+    // frame the head, the shoulders and the whole path: fit their bounding sphere from the step's viewing angle
+    const fitPts = [new THREE.Vector3(0, 15, 0), new THREE.Vector3(0, yMin - 14, 0), new THREE.Vector3(-17, yMin - 8, 0), new THREE.Vector3(17, yMin - 8, 0)];
+    for (const q of spec.keys) { const c0 = P(q[0], q[1], q[2]); fitPts.push(c0.clone().add(new THREE.Vector3(0, 8, 0)), c0.clone().add(new THREE.Vector3(0, -8, 0))); }
+    const box = new THREE.Box3().setFromPoints(fitPts), mid = box.getCenter(new THREE.Vector3());
+    const rad = Math.max(...fitPts.map(q => q.distanceTo(mid))) * .92;
+    const cam = new THREE.PerspectiveCamera(30, W / Hh, 1, 1200);
+    const fov = Math.min(30, 2 * Math.atan(Math.tan(15 * DEG) * W / Hh) / DEG) * DEG;     // the narrower of the two
+    const [caz, cel] = spec.cam, dir = new THREE.Vector3(Math.sin(caz * DEG) * Math.cos(cel * DEG), Math.sin(cel * DEG), Math.cos(caz * DEG) * Math.cos(cel * DEG));
+    cam.position.copy(mid).addScaledVector(dir, rad / Math.sin(fov / 2)); cam.lookAt(mid);
+    // labels laid over the canvas
+    const lab = (txt, cls) => { const s = document.createElement('span'); s.className = 'ill3d-lab ' + (cls || ''); s.textContent = txt; host.appendChild(s); return s; };
+    const labs = spec.back ? [] : [{ el: lab('الوجه', 'face'), at: () => head.localToWorld(new THREE.Vector3(0, -6, 16)) }];
+    if (spec.sides) { labs.push({ el: lab('يمينك'), at: () => P(95, spec.keys[0][1], 1.12) }, { el: lab('يسارك'), at: () => P(-95, spec.keys[0][1], 1.12) }); }
+    if (spec.back) labs.push({ el: lab('خلف الرأس'), at: () => P(180, -12, 1.05) });
+    if (spec.label) labs.push({ el: lab(spec.label, 'phone'), at: () => phone.position.clone().add(new THREE.Vector3(0, -12, 0)) });
+    const v = new THREE.Vector3(), t0 = performance.now(), period = spec.keys.length * 1.25;
+    const tick = () => {
+      this.raf = requestAnimationFrame(tick);
+      const t = (performance.now() - t0) / 1000;
+      // the phone along the keys
+      const u = (t / period % 1) * spec.keys.length, i = Math.floor(u), q = lerpKey(spec.keys[i], spec.keys[(i + 1) % spec.keys.length], ease(u - i));
+      phone.position.copy(P(q[0], q[1], q[2]));
+      const look = centre.clone(); if (q[3] === 'flat') look.set(phone.position.x, centre.y - 30, phone.position.z);
+      phone.up.set(0, 1, 0); if (q[3] === 'flat') phone.up.set(0, 0, 1);
+      phone.lookAt(phone.position.clone().multiplyScalar(2).sub(look));          // local −Z (the lens) toward the head
+      const dist = phone.position.distanceTo(look) * .92;
+      cone.position.copy(phone.position); cone.quaternion.copy(phone.quaternion); cone.scale.set(dist * .38, dist * .38, dist);
+      // the circle step: the head draws the circle, the phone stays
+      if (spec.head) { headPivot.rotation.y = Math.sin(t * 1.9) * .32; headPivot.rotation.x = -Math.cos(t * 1.9) * .2; }
+      r.render(scene, cam);
+      for (const L of labs) { v.copy(L.at()).project(cam); L.el.style.left = ((v.x + 1) / 2 * W) + 'px'; L.el.style.top = ((1 - v.y) / 2 * Hh) + 'px'; }
+    };
+    host.style.height = Hh + 'px'; tick();
+    this.dispose = () => { cancelAnimationFrame(this.raf); r.dispose(); g.dispose(); };
+  },
+  unmount() { if (this.dispose) { try { this.dispose(); } catch (e) {} this.dispose = null; } },
+};
+function lerpKey(a, b, t) {
+  const daz = wrapDeg(b[0] - a[0]);
+  return [a[0] + daz * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, t < .5 ? a[3] : b[3]];
+}
+
+/* Spoken guidance = RECORDED clips in a natural Syrian voice (founder 2026-12-16: the synthetic voice sounded
+   «not professional»). vendor/voice/index.json lists the clips that exist ({"keys": [...]}); a line with no clip is
+   silent, never a synthetic fallback. The mute choice is remembered on this device. */
+const VOICE_RULES = [
+  [/^المريض يحرّك أنفه|^حرّك أنفك/, 'c_circle'],
+  [/يمينك/, 'c_right'], [/يسارك/, 'c_left'],
+  [/أذنه اليمنى/, 'c_back_right'], [/أذنه اليسرى/, 'c_back_left'],
+  [/^ارفع الهاتف فوق الرأس مسطّحًا/, 'c_crown'], [/^ارفع الهاتف فوق/, 'c_raise_high'], [/^ارفع الهاتف/, 'c_raise'],
+  [/^أنزل الهاتف تحت الذقن/, 'c_lower_chin'], [/^أنزل الهاتف/, 'c_lower'],
+  [/^اقترب حتى يملأ|^قرّب الهاتف حتى/, 'c_closer_eyes'], [/^ثبّت/, 'c_hold'],
+  [/^أبطئ/, 'c_slower'], [/^اقترب قليلًا/, 'c_closer'], [/^ابتعد قليلًا/, 'c_farther'],
+  [/^الإضاءة ضعيفة/, 'c_dark'], [/المريض أغمض عينيه/, 'c_eyes_open'], [/^أغلق الفم/, 'c_mouth'],
+];
+const Voice = {
+  on: (() => { try { return localStorage.getItem('scanVoice') !== 'off'; } catch (e) { return true; } })(),
+  have: null, last: '', lastT: 0, audio: null,
+  async load() {
+    try { const r = await fetch('vendor/voice/index.json', { cache: 'no-store' }); if (!r.ok) throw 0; this.have = new Set((await r.json()).keys || []); }
+    catch (e) { this.have = new Set(); }
+    const b = $('#camVoice'); b.hidden = !this.have.size; b.classList.toggle('on', this.on); b.setAttribute('aria-pressed', String(this.on));
+  },
+  keyFor(t) { if (!t) return null; if (this.have && this.have.has(t)) return t; for (const [re, k] of VOICE_RULES) if (re.test(t)) return k; return null; },
+  say(t, force) {
+    const k = this.keyFor(t);
+    if (!this.on || !k || !this.have || !this.have.has(k)) return;
+    const now = performance.now();
+    if (!force && (now - this.lastT < 2600 || (k === this.last && now - this.lastT < 9000))) return;
+    try { if (this.audio) this.audio.pause(); this.audio = new Audio(`vendor/voice/${k}.m4a`); this.audio.play().catch(() => {}); this.last = k; this.lastT = now; } catch (e) {}
+  },
+  stop() { try { this.audio && this.audio.pause(); } catch (e) {} },
+};
+Voice.load();
+$('#camVoice').onclick = () => {
+  Voice.on = !Voice.on; if (!Voice.on) Voice.stop();
+  try { localStorage.setItem('scanVoice', Voice.on ? 'on' : 'off'); } catch (e) {}
+  const b = $('#camVoice'); b.classList.toggle('on', Voice.on); b.setAttribute('aria-pressed', String(Voice.on));
+  toast(Voice.on ? 'الإرشاد الصوتي مفعّل' : 'الإرشاد الصوتي مكتوم');
+};
 function stationDist(s, p) {
   let daz = wrapDeg(p.az - s.az), del = p.el - s.el;
   if (s.band === 'mid' && Math.abs(s.az) >= 80 && Math.sign(p.az) === Math.sign(s.az) && Math.abs(p.az) >= 66) daz = 0;   // tracker saturates near profile
@@ -1009,20 +1159,16 @@ function stepGuide(s, t, pose, sizeRel) {
 // behind the head: the sensor pose, the picture's sharpness and light, nothing about a face
 function backGuide(t, sp) {
   if (!t) return '';
-  if (t.band === 'crown') {
-    if (sp.el < t.el - 12) return t.el >= 80 ? 'ارفع الهاتف فوق منتصف الرأس تمامًا ووجّه الكاميرا إلى الأسفل' : 'ارفع الهاتف فوق الرأس ووجّهه إلى الأسفل نحو القمّة';
-    if (sp.el > t.el + 14) return 'أنزل الهاتف قليلًا';
-  } else if (sp.el > 25) return 'أنزل الهاتف إلى مستوى الأذنين';
-  else if (sp.el < -15) return 'ارفع الهاتف إلى مستوى الأذنين';
-  if (t.band === 'crown' && t.el >= 80) return 'ثبّت الهاتف فوق القمّة';
+  if (t.band === 'crown') return sp.el < 72 ? 'ارفع الهاتف فوق الرأس مسطّحًا، الشاشة إلى الأعلى' : 'ثبّت الهاتف فوق القمّة';
+  if (sp.el > 25) return 'أنزل الهاتف إلى مستوى الرأس';
+  if (sp.el < -15) return 'ارفع الهاتف إلى مستوى الرأس';
   const dAz = wrapDeg(t.az - sp.az);
-  if (Math.abs(dAz) > 10) return (Math.abs(sp.az) < 95 && t.band === 'back' ? 'دُر خلف الرأس ببطء' : 'تابع ببطء') + ' نحو ' + (dAz > 0 ? 'أذنه اليمنى' : 'أذنه اليسرى');
-  return 'ثبّت الهاتف هنا، موجَّهًا إلى منتصف الرأس';
+  if (Math.abs(dAz) > 12) return 'امشِ ببطء خلف المريض نحو ' + (dAz > 0 ? 'أذنه اليمنى' : 'أذنه اليسرى');
+  return 'ثبّت لحظة';
 }
 function evaluateBack(f, s, out) {
   const issue = (level, note) => { out.level = level; out.note = note; return out; };
   out.target = stepTarget(s);
-  if (S.front) { out.guide = 'بدّل إلى الكاميرا الخلفية واطلب من شخص آخر أن يصوّر'; return issue('warn', 'هذه الخطوة تحتاج شخصًا آخر'); }
   const sp = S.sp;
   if (!sp) {
     out.guide = Motion.ok ? 'وجّه الهاتف إلى جانب وجه المريض لحظة، ثم أكمل خلفه' : 'تخطَّ هذه الخطوة على هذا الجهاز';
@@ -1034,7 +1180,7 @@ function evaluateBack(f, s, out) {
   if (q && q.bright < .2) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
   if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
   let m = null, md = 1e9;
-  for (const st of s.order) { if (st.done) continue; const d = stationDist(st, sp); if (d <= 14 && d < md) { m = st; md = d; } }
+  for (const st of s.order) { if (st.done) continue; const d = stationDist(st, sp); if (d <= 18 && d < md) { m = st; md = d; } }   // a sweep: any unfilled point within reach
   if (m) { out.match = m; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
   out.level = 'neutral'; out.note = 'تابع بهدوء'; return out;
 }
@@ -1083,7 +1229,7 @@ const Capture = {
     this.stop();
     S.mode = mode; S.stations = buildStations(); S.shots.forEach(s => URL.revokeObjectURL(s.url)); S.shots = []; S.t0 = 0; S.tFirst = 0; S.captureSecs = 0;
     S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = [];
-    $('#skipBtn').hidden = true; $('#camVoice').hidden = !Voice.ok(); $('#stepDone').classList.remove('show');
+    $('#skipBtn').hidden = true; $('#camVoice').hidden = !(Voice.have && Voice.have.size); $('#stepDone').classList.remove('show');
     Proc.reset();
     $('#strip').innerHTML = '<span class="empty">الصور الملتقطة تظهر هنا</span>';
     this.updateCounters();
@@ -1209,7 +1355,8 @@ const Capture = {
         const canSkip = stepCanSkip(s) && now - (this.lastShotT || now) > 6000;
         if ($('#skipBtn').hidden === canSkip) $('#skipBtn').hidden = !canSkip;
         // say the line out loud once it has held for a moment (the doctor is looking at the patient, not the screen)
-        if (ev.guide && ev.level !== 'ready') { if (ev.guide !== this.gPend) { this.gPend = ev.guide; this.gSince = now; } else if (now - this.gSince > 1500) Voice.say(ev.guide); }
+        const said = ev.level === 'warn' ? ev.note : ev.guide;   // a problem first, else the direction
+        if (said && ev.level !== 'ready') { if (said !== this.gPend) { this.gPend = said; this.gSince = now; } else if (now - this.gSince > 1500) Voice.say(said); }
       }
       // dwell → capture
       if (ev.level === 'ready' && ev.match && now > this.cooldown) {
@@ -1247,6 +1394,7 @@ const Capture = {
     };
   },
   stop() {
+    Illo3D.unmount();
     $('#camTorch').hidden = true; this.torchOn = false; Voice.stop(); clearTimeout(this.stepT); clearTimeout(this.goT);
     this.running = false; this.liveToken = null; cancelAnimationFrame(this.raf);
     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
@@ -1271,12 +1419,12 @@ const Capture = {
     else if (S.stations.every(x => x.done)) this.completeStep();
   },
   // a step is complete: a check in the middle, a chime, then the next step's card
-  completeStep() {
+  completeStep(skipped) {
     const s = stepNow(); if (!s) return;
     S.hold = true; $('#skipBtn').hidden = true; this.dwellSt = null; this.dwellT = 0;
-    if (s.k !== 'prep') {
+    if (s.k !== 'prep' && !skipped) {
       chime(); try { navigator.vibrate?.([20, 50, 20]); } catch (e) {}
-      const d = $('#stepDone'); $('#stepDoneTxt').textContent = 'اكتملت: ' + s.name; d.classList.add('show');
+      const d = $('#stepDone'); $('#stepDoneTxt').textContent = 'اكتملت: ' + s.name; d.classList.add('show'); Voice.say('c_step_done', true);
       setTimeout(() => d.classList.remove('show'), 1150);
     }
     clearTimeout(this.stepT);
@@ -1286,7 +1434,7 @@ const Capture = {
       this.updateCounters();
       if (!S.steps[S.si]) { this.allDone(); return; }
       this.showIntro();
-    }, s.k === 'prep' ? 300 : 1250);
+    }, s.k === 'prep' || skipped ? 300 : 1250);
   },
   showIntro() {
     const s = stepNow(); if (!s) return;
@@ -1297,15 +1445,19 @@ const Capture = {
     const body = s.k === 'prep'
       ? `<ul class="check">${S.front ? `<li>${T.self}</li>` : `<li>${T.doc}</li><li>${T.pat}</li>`}<li>${S.front ? 'ثبّت وجهك داخل الدائرة لحظة، وسيُفحص الضوء والمسافة.' : 'وجّه الهاتف إلى الوجه داخل الدائرة، وسيُفحص الضوء والمسافة.'}</li></ul>`
       : `<div class="say">${S.front ? `<div><i>${icPhone}</i><span>${T.self}</span></div>` : `<div><i>${icPhone}</i><span>${T.doc}</span></div><div class="patient"><i>${icSay}</i><span>${T.pat}</span></div>`}</div>`;
-    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${stepIllo(s.k)}${body}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : 'ابدأ الخطوة'}</button>${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
-    Voice.say(T.say, true);
+    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
+    const host = o.querySelector('#ill3d');
+    Illo3D.mount(host, s.k).then(() => { const sv = host.querySelector('svg.ill'); if (sv && host.querySelector('canvas')) sv.remove(); }).catch(() => {});
+    Voice.say('v_' + s.k, true);
     const go = () => {
       clearTimeout(this.goT); if (o.hidden) return;
-      if (s.k === 'prep' && S.mode === 'live' && !S.front) Motion.enable();   // iPhone asks for the motion sensors inside a tap
-      o.hidden = true; S.hold = false; this.lastShotT = performance.now(); this.gPend = null;
-      if (s.k !== 'prep') Voice.say(S.front ? T.self : T.doc, true);
+      if (s.k === 'prep' && S.mode === 'live') Motion.enable();   // iPhone asks for the motion sensors inside a tap
+      o.hidden = true; Illo3D.unmount(); S.hold = false; this.lastShotT = performance.now(); this.gPend = null;
+
     };
     o.querySelector('#ovGo').onclick = go;
+    const sk = o.querySelector('#ovSkip');
+    if (sk) sk.onclick = () => { clearTimeout(this.goT); o.hidden = true; Illo3D.unmount(); this.completeStep(true); };
     clearTimeout(this.goT); if (S.mode === 'demo') this.goT = setTimeout(go, 2600);
   },
   addThumb(shot) {
@@ -1350,7 +1502,7 @@ const Capture = {
   },
   allDone() {
     S.hold = true; S.si = S.steps.length; this.updateCounters();
-    Voice.say('اكتمل التصوير. اضغط إنهاء.', true);
+    Voice.say('c_all_done', true);
     chime(); $('#finishBtn').classList.add('pulse');
     if (S.mode === 'demo') { clearTimeout(this.autoT); this.autoT = setTimeout(() => { if (!$('#scr-camera').hidden && S.mode === 'demo') this.finish(); }, 2200); }
   },
@@ -1364,7 +1516,11 @@ const Capture = {
 $('#finishBtn').onclick = () => Capture.finish();
 $('#skipBtn').onclick = () => Capture.completeStep();
 $('#camClose').onclick = () => { Capture.stop(); clearTimeout(Capture.autoT); show('start'); };
-$('#camFlip').onclick = async () => { if (S.mode !== 'live') return; Capture.stop(); $('#camFlip').disabled = false; await Capture.startLive(!S.front); };
+$('#camFlip').onclick = async () => {
+  if (S.mode !== 'live') return; Capture.stop(); $('#camFlip').disabled = false;
+  if (!S.front) toast('الكاميرا الأمامية تعمل، لكن ننصح بالخلفية ومساعدة شخص آخر: أسهل وأدق');
+  await Capture.startLive(!S.front);
+};
 for (const id of ['#vidCapture', '#vidPick']) $(id).onchange = e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) Capture.startFile(f); };
 
 /* ---------------- MediaPipe tracker ---------------- */
@@ -1597,7 +1753,7 @@ const DemoProto = {
     add(find('mid', 40)); add(find('mid', 60), { ev: 'fast' }); add(find('mid', 80));
     add(find('mid', -40)); add(find('mid', -60)); add(find('mid', -80));
     for (const az of [-110, -140, 180, 140, 110]) add(find('back', az));
-    add(find('crown', 135)); add(find('crown', 180)); add(find('crown', -135));
+    add(find('crown', 180));
     add(find('up', -60)); add(find('up', -40)); add(find('top', -40)); add(find('top', 0), { ev: 'blur' }); add(find('top', 40)); add(find('up', 40), { ev: 'dim' }); add(find('up', 60));
     add(find('down', 60)); add(find('down', 40)); add(find('chin', 50)); add(find('chin', 25));
     W.push({ az: 0, el: -38, d: 'far', st: null, hold: 1.2 });                               // drifted too far back
