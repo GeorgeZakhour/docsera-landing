@@ -99,6 +99,8 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 .icon-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--cam-line); background: var(--cam-glass); color: var(--cam-ink); display: grid; place-items: center; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn:disabled { opacity: .35; }
+.icon-btn.on { background: #FFD60A; color: #1a1a1a; border-color: #FFD60A; }
+.cam-top .tools { display: flex; gap: 8px; }
 .cam-title { text-align: center; line-height: 1.25; }
 .cam-title b { font-size: 15px; font-weight: 700; display: block; }
 .cam-title small { font-size: 12px; color: var(--cam-muted); display: inline-flex; gap: 6px; align-items: center; }
@@ -344,7 +346,8 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
   <header class="cam-top">
     <button class="icon-btn" id="camClose" aria-label="إغلاق" title="إغلاق"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="cam-title"><b>مريض تجريبي</b><small><i id="recDot"></i><span id="modeLbl">مباشر</span></small></div>
-    <button class="icon-btn" id="camFlip" aria-label="تبديل الكاميرا الأمامية والخلفية" title="تبديل الكاميرا"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+    <div class="tools"><button class="icon-btn" id="camTorch" hidden aria-pressed="false" aria-label="ضوء الهاتف" title="ضوء الهاتف"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></button>
+    <button class="icon-btn" id="camFlip" aria-label="تبديل الكاميرا الأمامية والخلفية" title="تبديل الكاميرا"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button></div>
   </header>
   <div class="counter num" aria-live="polite">
     <svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="4"/><circle id="cntRing" cx="18" cy="18" r="15" fill="none" stroke="#3DDC97" stroke-width="4" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="94.25" style="transition: stroke-dashoffset .5s"/></svg>
@@ -790,6 +793,7 @@ const Capture = {
       this.stream = await Promise.race([ask, timeout]);
     } catch (e) { this.liveToken = null; this.unavailable(`${e.name || 'Error'}: ${e.message || ''}`.slice(0, 140)); return; }
     vid.srcObject = this.stream; vid.loop = false;
+    this.setupTorch();
     try { await vid.play(); } catch (e) { /* autoplay with muted + playsinline normally passes */ }
     await this.attachTracker(vid, 'live');
   },
@@ -874,7 +878,20 @@ const Capture = {
     } else if (ev.note === this.lastNote) { $('#note').className = 'note ' + (ev.level === 'neutral' ? '' : ev.level); }
     const g = $('#guide'); if (g.textContent !== ev.guide) g.textContent = ev.guide;
   },
+  // the phone's light as a steady lamp (not a flash): shown only where the browser lets a page drive it
+  // (Android Chrome); Safari on iPhone gives web pages no control of the light — the app will, on both.
+  setupTorch() {
+    const b = $('#camTorch'), tr = this.stream && this.stream.getVideoTracks()[0];
+    let caps = {}; try { caps = (tr && tr.getCapabilities && tr.getCapabilities()) || {}; } catch (e) {}
+    this.torchOn = false; b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); b.hidden = !caps.torch;
+    b.onclick = async () => {
+      const on = !this.torchOn;
+      try { await tr.applyConstraints({ advanced: [{ torch: on }] }); this.torchOn = on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+      catch (e) { b.hidden = true; }
+    };
+  },
   stop() {
+    $('#camTorch').hidden = true; this.torchOn = false;
     this.running = false; this.liveToken = null; cancelAnimationFrame(this.raf);
     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
     const vid = $('#vid'); vid.onended = null; try { vid.pause(); } catch (e) {} vid.srcObject = null;
