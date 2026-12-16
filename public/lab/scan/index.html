@@ -301,7 +301,7 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
   </div>
   <div class="lede">
     <h1>مسح الوجه ثلاثي الأبعاد</h1>
-    <p>تصوير موجَّه خطوة بخطوة من ٣٢ زاوية، يتحوّل إلى نموذج وجه المريض.</p>
+    <p>تصوير موجَّه خطوة بخطوة من ٤٠ زاوية حول الرأس كله، يتحوّل إلى نموذج رأس المريض.</p>
   </div>
 
   <div class="card patient">
@@ -345,7 +345,7 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 
   <ul class="steps">
     <li><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="4"/><path d="M5 21v-1a7 7 0 0 1 14 0v1"/></svg></div>
-      <div><b>خمس خطوات قصيرة، واحدة كل مرة</b><span>دائرة بالأنف والهاتف ثابت، ثم جولة حول الرأس، ومن الأعلى، ومن الأسفل، ثم العينان.</span></div></li>
+      <div><b>ست خطوات قصيرة، واحدة كل مرة</b><span>دائرة بالأنف والهاتف ثابت، ثم جولة حول الرأس، فالخلف والقمّة، ثم من الأعلى، ومن الأسفل، والعينان.</span></div></li>
     <li><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 0 1 14-5.3"/><path d="M18 3v4h-4"/><path d="M20 12a8 8 0 0 1-14 5.3"/><path d="M6 21v-4h4"/></svg></div>
       <div><b>إرشاد بالصورة والصوت</b><span>قبل كل خطوة بطاقة تشرح من يتحرّك وماذا يقول للمريض، وأثناءها مسار واضح ونقطة واحدة تتبعها.</span></div></li>
     <li><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg></div>
@@ -596,15 +596,22 @@ function buildStations() {
   for (const az of [-40, 0, 40]) add(az, 40, 'top');
   for (const az of [-50, -25, 0, 25, 50]) add(az, -38, 'chin');
   st.push({ id: st.length, az: 0, el: 0, band: 'eyes', close: true, done: false });
+  // behind the head and over the crown (founder 2026-12-16): no face is visible there, the phone's own motion
+  // sensors place it (see Motion). Ids after the eyes so the first 32 keep their numbers (server masks, app).
+  for (const az of [-110, -140, 180, 140, 110]) add(az, 5, 'back');
+  add(135, 55, 'crown'); add(180, 85, 'crown'); add(-135, 55, 'crown');
   return st;
 }
+const wrapDeg = a => ((a % 360) + 540) % 360 - 180;
+const isBack = st => st && (st.band === 'back' || st.band === 'crown');
 const TOL = 11, MIN_SHOTS = 24, CLOSE_SIZE = 1.3;
 
 /* ---------------- the guided steps ----------------
    The 32 stations are visited in a fixed choreography instead of «the nearest one»:
    0 prep (no shot) → 1 face circle (phone still, the patient draws a circle with his nose — the front 9)
-   → 2 round the head at eye level (doctor's right to the ear, then left) → 3 from above (left → right)
-   → 4 from below + under the chin (right → left) → 5 the eyes, close. Each step ends where the next begins. */
+   → 2 round the head at eye level (doctor's right to the ear, then left) → 3 behind the head (left ear → round
+   the back → right ear) and over the crown, placed by the phone's motion sensors → 4 from above (left → right)
+   → 5 from below + under the chin (right → left) → 6 the eyes, close. Each step ends where the next begins. */
 function buildSteps(st) {
   const f = (band, az) => st.find(s => s.band === band && s.az === az);
   return [
@@ -613,6 +620,8 @@ function buildSteps(st) {
       order: [f('mid', 0), f('up', 0), f('up', 20), f('mid', 20), f('down', 20), f('down', 0), f('down', -20), f('mid', -20), f('up', -20)] },
     { k: 'orbit', name: 'حول الرأس', mover: 'phone', band: [-12, 12], secs: 20, min: 4,
       order: [f('mid', 40), f('mid', 60), f('mid', 80), f('mid', -40), f('mid', -60), f('mid', -80)] },
+    { k: 'back', name: 'الخلف والقمّة', mover: 'phone', secs: 25, min: 5, sensor: true,
+      order: [f('back', -110), f('back', -140), f('back', 180), f('back', 140), f('back', 110), f('crown', 135), f('crown', 180), f('crown', -135)] },
     { k: 'high', name: 'من الأعلى', mover: 'phone', band: [13, 52], secs: 18, min: 5,
       order: [f('up', -60), f('up', -40), f('top', -40), f('top', 0), f('top', 40), f('up', 40), f('up', 60)] },
     { k: 'low', name: 'من الأسفل', mover: 'phone', band: [-52, -13], secs: 22, min: 6,
@@ -634,6 +643,42 @@ function stepCanSkip(s) {
   if (!s || s.k === 'prep' || stepDone(s) < s.min) return false;
   if (s.k === 'low') return s.order.filter(x => x.band === 'chin' && x.done).length >= 2;
   return true;
+}
+
+/* The phone's motion sensors: where the camera looks (compass heading, and how far it tilts down). Behind the head
+   no face is visible, so the pose there = the last face-tracked pose (the anchor, refreshed while the face is seen)
+   + how far the phone turned since. Going round the head toward the doctor's right turns the camera's heading
+   the other way (−1); the sign is confirmed while the face is still tracked. */
+const Motion = {
+  on: false, ok: false, h: null, pd: null, t: 0, rate: 0, sign: -1, votes: 0,
+  async enable() {
+    try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return false; } } catch (e) { return false; }
+    if (this.on) return true; this.on = true;
+    addEventListener('deviceorientation', e => {
+      if (e.alpha == null || e.beta == null) return;
+      const A = e.alpha * DEG, B = e.beta * DEG, Gm = (e.gamma || 0) * DEG, cA = Math.cos(A), sA = Math.sin(A), cB = Math.cos(B), sB = Math.sin(B), cG = Math.cos(Gm), sG = Math.sin(Gm);
+      // the back camera looks along the device's −Z; device Z in the earth frame = the 3rd column of R(alpha, beta, gamma)
+      const fx = -(cG * sA * sB + cA * sG), fy = -(sA * sG - cA * cG * sB), fz = -(cB * cG);
+      const h = Math.atan2(fx, fy) / DEG, pd = -Math.asin(clamp(fz, -1, 1)) / DEG, now = performance.now();
+      if (this.h !== null) this.rate = lerp(this.rate, Math.abs(wrapDeg(h - this.h)) / Math.max(.008, (now - this.t) / 1000), .3);
+      this.h = h; this.pd = pd; this.t = now; this.ok = true;
+    });
+    return true;
+  },
+};
+// called every frame: keeps the anchor while the face is tracked, answers the sensor pose otherwise
+function sensorPose(f) {
+  if (S.mode === 'demo') return f && f.pose ? f.pose : null;        // the virtual phone knows where it is
+  if (!Motion.ok) return null;
+  if (f && f.found && Math.abs(f.pose.az) < 72 && Math.abs(f.pose.el) < 30) {
+    const A = S.anchor;
+    if (A && Math.abs(f.pose.az - A.az) > 4) {                        // confirm the sign while the face is still seen
+      const dh = wrapDeg(Motion.h - A.h); if (Math.abs(dh) > 3 && Motion.votes < 30) { Motion.votes++; Motion.sign = Math.sign((f.pose.az - A.az) * dh) || Motion.sign; }
+    }
+    S.anchor = { az: f.pose.az, el: f.pose.el, h: Motion.h, pd: Motion.pd };
+  }
+  if (!S.anchor) return null;
+  return { az: wrapDeg(S.anchor.az + Motion.sign * wrapDeg(Motion.h - S.anchor.h)), el: S.anchor.el + (Motion.pd - S.anchor.pd) };
 }
 // where the NOSE points on the screen for a pose (the patient-moves step draws this, not the phone's place):
 // back camera = the patient faces the phone, unmirrored, so his own right is the screen's left.
@@ -659,6 +704,12 @@ const STEP_TXT = {
     pat: 'قل للمريض: انظر أمامك ولا تلحق الهاتف بعينيك.',
     self: 'أدر رأسك ببطء إلى اليمين حتى الأذن، ثم إلى اليسار. أكمل وإن لم ترَ الشاشة، الصوت يرشدك.',
     say: 'حول الرأس. المريض ينظر أمامه، وأنت تدور بالهاتف إلى يمينك ببطء حتى الأذن.' },
+  back: {
+    who: 'المريض ثابت · الهاتف يدور خلفه', title: 'الخلف والقمّة',
+    doc: 'من أذنه اليمنى دُر بالهاتف ببطء خلف الرأس حتى أذنه اليسرى، ثم ارفعه فوق الرأس ووجّهه إلى الأسفل نحو القمّة. الوجه لا يظهر هنا، والهاتف يعرف مكانه من حركته.',
+    pat: 'قل للمريض: ابقَ ثابتًا تمامًا ولا تلتفت.',
+    self: 'هذه الخطوة لا تُصوَّر وحدك: اطلب من شخص آخر أن يمسك الهاتف بالكاميرا الخلفية.',
+    say: 'الخلف والقمّة. دُر بالهاتف ببطء خلف الرأس، ثم ارفعه فوق القمّة.' },
   high: {
     who: 'المريض ثابت · الهاتف يتحرّك', title: 'من الأعلى',
     doc: 'ارفع الهاتف فوق مستوى الرأس ووجّهه نحو الوجه، ثم انتقل به من يسارك إلى يمينك.',
@@ -686,6 +737,7 @@ function stepIllo(k) {
   if (k === 'prep') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><circle cx="150" cy="70" r="52" fill="rgba(255,214,10,.08)"><animate attributeName="r" values="46;56;46" dur="3s" repeatCount="indefinite"/></circle>${head(150, 76)}<g transform="translate(150 20)" stroke="#FFD60A" stroke-width="2" stroke-linecap="round"><path d="M-30 0h-10M30 0h10M-22-14l-7-6M22-14l7-6"/></g></svg>`;
   if (k === 'circle') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true">${head(150, 74)}<circle cx="150" cy="72" r="20" fill="none" stroke="rgba(42,208,210,.35)" stroke-dasharray="3 5"/><path id="cp" d="M150 52a20 20 0 1 1 -0.1 0" fill="none"/><circle r="4.5" fill="#2AD0D2"><animateMotion dur="3.2s" repeatCount="indefinite"><mpath href="#cp"/></animateMotion></circle><g transform="translate(248 76)">${phone}</g><path d="M232 76h-40" stroke="rgba(255,255,255,.3)" stroke-dasharray="3 4"/><text x="248" y="114" fill="#8FEDEE" font-size="11" text-anchor="middle" font-weight="700">ثابت</text></svg>`;
   if (k === 'orbit') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><text x="150" y="16" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">منظر من الأعلى</text><circle cx="150" cy="70" r="56" fill="none" stroke="rgba(255,255,255,.2)" stroke-dasharray="4 6"/><circle cx="150" cy="70" r="20" fill="#16302F" stroke="#DDEEEE" stroke-width="2"/><path d="M144 88l6 9 6-9" fill="#16302F" stroke="#DDEEEE" stroke-width="2" stroke-linejoin="round"/><path d="M134 66a4 6 0 0 1 0 8M166 66a4 6 0 0 0 0 8" stroke="#DDEEEE" stroke-width="2" fill="none"/><path id="op2" d="M94 70A56 56 0 0 1 150 126A56 56 0 0 1 206 70" fill="none"/><g>${phone}<animateMotion dur="5s" repeatCount="indefinite" keyPoints="0.5;0;0.5;1;0.5" keyTimes="0;.25;.5;.75;1" calcMode="linear"><mpath href="#op2"/></animateMotion></g><text x="62" y="74" fill="#8FEDEE" font-size="11" text-anchor="middle">يسارك</text><text x="238" y="74" fill="#8FEDEE" font-size="11" text-anchor="middle">يمينك</text><text x="150" y="146" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">أنت هنا</text></svg>`;
+  if (k === 'back') return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><text x="150" y="12" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">منظر من الأعلى · خلف الرأس</text><circle cx="150" cy="80" r="52" fill="none" stroke="rgba(255,255,255,.2)" stroke-dasharray="4 6"/><path d="M98 80A52 52 0 0 1 202 80" fill="none" stroke="rgba(42,208,210,.45)" stroke-width="3"/><circle cx="150" cy="80" r="20" fill="#16302F" stroke="#DDEEEE" stroke-width="2"/><path d="M150 64q8 2 12 9M150 64q-8 2-12 9" stroke="#DDEEEE" stroke-width="1.5" fill="none" opacity=".7"/><path d="M144 98l6 9 6-9" fill="#16302F" stroke="#DDEEEE" stroke-width="2" stroke-linejoin="round"/><path id="bp" d="M98 80A52 52 0 0 1 202 80" fill="none"/><g>${phone}<animateMotion dur="4.5s" repeatCount="indefinite"><mpath href="#bp"/></animateMotion></g><circle cx="150" cy="80" r="4" fill="#2AD0D2"><animate attributeName="r" values="3;7;3" dur="1.6s" repeatCount="indefinite"/></circle><text x="72" y="84" fill="#8FEDEE" font-size="10.5" text-anchor="middle">أذنه اليمنى</text><text x="228" y="84" fill="#8FEDEE" font-size="10.5" text-anchor="middle">أذنه اليسرى</text><text x="150" y="140" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">الوجه</text></svg>`;
   if (k === 'high' || k === 'low') {
     const up = k === 'high', y0 = up ? 24 : 128, ang = up ? 35 : -35;
     return `<svg class="ill" viewBox="0 0 300 150" aria-hidden="true"><text x="56" y="16" fill="rgba(225,240,240,.66)" font-size="11" text-anchor="middle">من الجانب</text><g fill="none" stroke="#DDEEEE" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M128 40c-20 0-30 16-30 34 0 14 6 24 16 29l2 14M128 40c18 0 30 12 32 26l6 12-6 3 2 8-4 2 1 7c-1 6-8 7-16 5l-4 10"/></g><path d="M196 ${up ? 30 : 118}Q236 74 196 ${up ? 118 : 30}" fill="none" stroke="rgba(255,255,255,.15)" stroke-dasharray="3 5"/><g transform="translate(212 ${y0}) rotate(${ang})">${phone}<animateTransform attributeName="transform" additive="sum" type="translate" values="0 0;0 ${up ? 8 : -8};0 0" dur="2.4s" repeatCount="indefinite"/></g><path d="M200 ${up ? 36 : 116}L168 ${up ? 62 : 92}" stroke="#2AD0D2" stroke-width="1.5" stroke-dasharray="3 4" opacity=".7"/><text x="246" y="${up ? 20 : 142}" fill="#8FEDEE" font-size="11" text-anchor="middle">${up ? 'فوق الرأس' : 'تحت الذقن'}</text></svg>`;
@@ -710,10 +762,11 @@ const Voice = {
 try { speechSynthesis.onvoiceschanged = () => { $('#camVoice').hidden = !Voice.ok(); }; } catch (e) {}
 $('#camVoice').onclick = () => { Voice.on = !Voice.on; if (!Voice.on) Voice.stop(); const b = $('#camVoice'); b.classList.toggle('on', Voice.on); b.setAttribute('aria-pressed', String(Voice.on)); };
 function stationDist(s, p) {
-  let daz = p.az - s.az, del = p.el - s.el;
-  if (Math.abs(s.az) >= 80 && Math.sign(p.az) === Math.sign(s.az) && Math.abs(p.az) >= 66) daz = 0;   // tracker saturates near profile
-  if (s.el <= -35 && p.el <= -28) del = 0;                                                               // ...and looking up from under the chin
-  if (s.el >= 38 && p.el >= 31) del = 0;
+  let daz = wrapDeg(p.az - s.az), del = p.el - s.el;
+  if (s.band === 'mid' && Math.abs(s.az) >= 80 && Math.sign(p.az) === Math.sign(s.az) && Math.abs(p.az) >= 66) daz = 0;   // tracker saturates near profile
+  if (s.band === 'chin' && p.el <= -28) del = 0;                                                         // ...and looking up from under the chin
+  if (s.band === 'top' && p.el >= 31) del = 0;
+  if (s.band === 'crown' && s.el >= 80) { if (p.el >= 72) return 0; daz = 0; }                          // straight over the crown: any side
   return Math.hypot(daz * .9, del);
 }
 
@@ -767,7 +820,8 @@ function drawHud(f, ev, now) {
   if (ev.dwell > 0) { c.strokeStyle = COLORS.ok; c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * clamp(ev.dwell, 0, 1)); c.stroke(); }
   const s = stepNow();
   if (!s || S.hold || s.k === 'prep') return;
-  if (s.k === 'circle') drawCircleRing(f, s, ev, now);
+  if (s.k === 'back') drawRadar(s, ev, now);
+  else if (s.k === 'circle') drawCircleRing(f, s, ev, now);
   else if (s.k === 'eyes') drawEyesFrame(f, ev, now);
   else { drawDial(f, s, ev, now); drawLevel(f, s, ev, now); drawMap(f, s, now); }
 }
@@ -870,7 +924,34 @@ function drawMap(f, s, now) {
   c.restore();
 }
 
-// step 5 — the frame the face must fill
+// behind the head — a large map seen from above inside the circle: the head (face toward you at the bottom), the
+// stations round the back and over the crown (closer to the middle = higher), and where the phone is now
+function drawRadar(s, ev, now) {
+  const { cx, cy, r } = G, c = hctx, R = r * .8, t = ev.target, sp = S.sp;
+  c.fillStyle = 'rgba(2,8,9,.42)'; c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fill();
+  const P = (az, el) => { const k = Math.cos(clamp(el, 0, 89) * DEG) * R; return [cx + Math.sin(az * DEG) * k, cy + Math.cos(az * DEG) * k]; };
+  c.setLineDash([4, 6]); c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke(); c.setLineDash([]);
+  c.fillStyle = '#16302F'; c.strokeStyle = '#DDEEEE'; c.lineWidth = 2;
+  c.beginPath(); c.arc(cx, cy, R * .28, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(cx - 7, cy + R * .27); c.lineTo(cx, cy + R * .27 + 11); c.lineTo(cx + 7, cy + R * .27); c.fill(); c.stroke();
+  c.font = '600 11px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center'; c.fillStyle = 'rgba(225,240,240,.75)';
+  c.fillText('الوجه', cx, cy + R + 16); c.fillText('الخلف', cx, cy - R - 8);
+  c.fillText('اليمنى', cx - R - 4 - 14, cy + 4); c.fillText('اليسرى', cx + R + 4 + 14, cy + 4);
+  for (const st of s.order) {
+    const [x, y] = P(st.az, st.el), next = st === t;
+    c.fillStyle = st.done ? COLORS.ok : next ? COLORS.teal : 'rgba(255,255,255,.45)';
+    c.beginPath(); c.arc(x, y, next ? 6 + 2 * pulse(now) : st.done ? 6 : 4.5, 0, Math.PI * 2); c.fill();
+    if (next) { c.strokeStyle = COLORS.teal; c.lineWidth = 2; c.globalAlpha = .55; c.beginPath(); c.arc(x, y, 13 + 4 * pulse(now), 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; }
+  }
+  if (!sp) return;
+  const [px, py] = P(sp.az, sp.el);
+  if (t) { const [tx, ty] = P(t.az, t.el); c.setLineDash([3, 5]); c.lineDashOffset = -now / 50; c.strokeStyle = COLORS.teal; c.lineWidth = 2; c.beginPath(); c.moveTo(px, py); c.lineTo(tx, ty); c.stroke(); c.setLineDash([]); }
+  c.save(); c.translate(px, py); c.rotate(Math.atan2(cy - py, cx - px) - Math.PI / 2);
+  c.fillStyle = '#0E2B2D'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.shadowColor = '#fff'; c.shadowBlur = 10;
+  c.beginPath(); c.roundRect ? c.roundRect(-7, -11, 14, 22, 3) : c.rect(-7, -11, 14, 22); c.fill(); c.stroke(); c.restore(); c.shadowBlur = 0;
+}
+
+// step 6 — the frame the face must fill
 function drawEyesFrame(f, ev, now) {
   const { cx, cy, r } = G, c = hctx, R = r * CLOSE_SIZE * .98;
   c.setLineDash([8, 8]); c.lineDashOffset = -now / 40; c.strokeStyle = COLORS.teal; c.lineWidth = 2.5;
@@ -925,8 +1006,42 @@ function stepGuide(s, t, pose, sizeRel) {
   return S.front ? 'ثبّت رأسك' : 'ثبّت الهاتف هنا';
 }
 
+// behind the head: the sensor pose, the picture's sharpness and light, nothing about a face
+function backGuide(t, sp) {
+  if (!t) return '';
+  if (t.band === 'crown') {
+    if (sp.el < t.el - 12) return t.el >= 80 ? 'ارفع الهاتف فوق منتصف الرأس تمامًا ووجّه الكاميرا إلى الأسفل' : 'ارفع الهاتف فوق الرأس ووجّهه إلى الأسفل نحو القمّة';
+    if (sp.el > t.el + 14) return 'أنزل الهاتف قليلًا';
+  } else if (sp.el > 25) return 'أنزل الهاتف إلى مستوى الأذنين';
+  else if (sp.el < -15) return 'ارفع الهاتف إلى مستوى الأذنين';
+  if (t.band === 'crown' && t.el >= 80) return 'ثبّت الهاتف فوق القمّة';
+  const dAz = wrapDeg(t.az - sp.az);
+  if (Math.abs(dAz) > 10) return (Math.abs(sp.az) < 95 && t.band === 'back' ? 'دُر خلف الرأس ببطء' : 'تابع ببطء') + ' نحو ' + (dAz > 0 ? 'أذنه اليمنى' : 'أذنه اليسرى');
+  return 'ثبّت الهاتف هنا، موجَّهًا إلى منتصف الرأس';
+}
+function evaluateBack(f, s, out) {
+  const issue = (level, note) => { out.level = level; out.note = note; return out; };
+  out.target = stepTarget(s);
+  if (S.front) { out.guide = 'بدّل إلى الكاميرا الخلفية واطلب من شخص آخر أن يصوّر'; return issue('warn', 'هذه الخطوة تحتاج شخصًا آخر'); }
+  const sp = S.sp;
+  if (!sp) {
+    out.guide = Motion.ok ? 'وجّه الهاتف إلى جانب وجه المريض لحظة، ثم أكمل خلفه' : 'تخطَّ هذه الخطوة على هذا الجهاز';
+    return issue('warn', Motion.ok ? 'ابدأ من جانب الوجه' : 'حساسات الحركة غير متاحة هنا');
+  }
+  out.guide = backGuide(out.target, sp);
+  const q = f && f.q;
+  if (S.mode === 'demo' ? (q && q.motion > .4) : Motion.rate > 40) return issue('warn', 'أبطئ');
+  if (q && q.bright < .2) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
+  if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
+  let m = null, md = 1e9;
+  for (const st of s.order) { if (st.done) continue; const d = stationDist(st, sp); if (d <= 14 && d < md) { m = st; md = d; } }
+  if (m) { out.match = m; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  out.level = 'neutral'; out.note = 'تابع بهدوء'; return out;
+}
+
 function evaluate(f) {
   const s = stepNow(), out = { level: 'bad', note: 'ضع الوجه داخل الإطار', guide: '', match: null, target: null, dwell: 0 };
+  if (s && s.k === 'back' && !S.hold) return evaluateBack(f, s, out);
   if (!f || !f.found) { out.guide = S.front ? 'وجّه الكاميرا إلى وجهك' : 'وجّه الهاتف إلى وجه المريض'; return out; }
   const sizeRel = (f.bbox[3] - f.bbox[1]) / (2 * G.r);
   out.target = stepTarget(s);
@@ -982,6 +1097,7 @@ const Capture = {
     if (mode === 'demo') { await this.startDemo(); return; }
     if (mode === 'live') await this.startLive(S.front);
   },
+  // behind the head with the selfie camera: offer the switch to the back camera (another person holds the phone)
   setMode(mode) {
     $('#modeLbl').textContent = mode === 'demo' ? 'عرض توضيحي' : mode === 'file' ? 'تحليل مقطع مسجّل' : (S.front ? 'مباشر · الكاميرا الأمامية' : 'مباشر');
     $('#recDot').className = mode === 'demo' ? 'demo' : '';
@@ -1081,6 +1197,7 @@ const Capture = {
       const dt = Math.min(.1, (now - this.lastT) / 1000); this.lastT = now;
       const f = this.src.frame(now, dt);
       if (f && f.found && !S.t0) S.t0 = now;
+      S.sp = sensorPose(f);
       const ev = evaluate(f);
       const s = stepNow();
       // the preparation step: the face straight, well lit and the right size for a moment
@@ -1146,7 +1263,7 @@ const Capture = {
     const shot = { station: st.id, band: st.band, blob: null, url: '', score: f.q.score ?? 1 };
     S.shots.push(shot);
     this.updateCounters();
-    try { const r = await this.src.grab(f.bbox, st.close); shot.blob = r.blob; shot.w = r.w; shot.h = r.h; shot.url = URL.createObjectURL(r.blob); } catch (e) { shot.url = ''; }
+    try { const r = await this.src.grab(f.bbox, st.close, isBack(st)); shot.blob = r.blob; shot.w = r.w; shot.h = r.h; shot.url = URL.createObjectURL(r.blob); } catch (e) { shot.url = ''; }
     this.addThumb(shot);
     this.lastShotT = performance.now();
     const s = stepNow();
@@ -1180,10 +1297,11 @@ const Capture = {
     const body = s.k === 'prep'
       ? `<ul class="check">${S.front ? `<li>${T.self}</li>` : `<li>${T.doc}</li><li>${T.pat}</li>`}<li>${S.front ? 'ثبّت وجهك داخل الدائرة لحظة، وسيُفحص الضوء والمسافة.' : 'وجّه الهاتف إلى الوجه داخل الدائرة، وسيُفحص الضوء والمسافة.'}</li></ul>`
       : `<div class="say">${S.front ? `<div><i>${icPhone}</i><span>${T.self}</span></div>` : `<div><i>${icPhone}</i><span>${T.doc}</span></div><div class="patient"><i>${icSay}</i><span>${T.pat}</span></div>`}</div>`;
-    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٦ خطوات قصيرة · نحو دقيقة ونصف</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${stepIllo(s.k)}${body}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : 'ابدأ الخطوة'}</button>${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
+    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${stepIllo(s.k)}${body}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : 'ابدأ الخطوة'}</button>${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
     Voice.say(T.say, true);
     const go = () => {
       clearTimeout(this.goT); if (o.hidden) return;
+      if (s.k === 'prep' && S.mode === 'live' && !S.front) Motion.enable();   // iPhone asks for the motion sensors inside a tap
       o.hidden = true; S.hold = false; this.lastShotT = performance.now(); this.gPend = null;
       if (s.k !== 'prep') Voice.say(S.front ? T.self : T.doc, true);
     };
@@ -1211,7 +1329,7 @@ const Capture = {
     return n >= MIN_SHOTS && eyes && chin >= 2;
   },
   updateCounters() {
-    const n = S.shots.length, T = S.stations.length || 32, s = stepNow(), steps = S.steps || [];
+    const n = S.shots.length, T = S.stations.length || 40, s = stepNow(), steps = S.steps || [];
     const segs = $('#segs'), real = steps.slice(1);
     if (segs.children.length !== real.length) segs.innerHTML = real.map(() => '<i><b></b></i>').join('');
     real.forEach((st, k) => { const el = segs.children[k], dn = stepDone(st); el.classList.toggle('done', S.si > k + 1 || dn === st.order.length); el.firstChild.style.width = (dn / st.order.length * 100) + '%'; });
@@ -1303,7 +1421,7 @@ class VideoSource {
     const ts = Math.max(this.lastTs + 1, now); this.lastTs = ts;
     let res; try { res = this.lm.detectForVideo(v, ts); } catch (e) { return this.last; }
     const L = res.faceLandmarks && res.faceLandmarks[0];
-    if (!L) { this.prevPts = null; this.last = { found: false }; return this.last; }
+    if (!L) { this.prevPts = null; this.last = { found: false, q: this.centreQuality(v) }; return this.last; }
     const vw = v.videoWidth, vh = v.videoHeight, { W, H } = G;
     const s = Math.max(W / vw, H / vh), ox = (W - vw * s) / 2, oy = (H - vh * s) / 2, mir = S.front && this.kind === 'live';
     let rx0 = 1e9, ry0 = 1e9, rx1 = -1e9, ry1 = -1e9, inFrame = true;
@@ -1358,9 +1476,26 @@ class VideoSource {
     this.last = { found: true, pts: P, vis: null, bbox, inFrame, pose: calibratePose(this.az, this.el), raw: { az: this.az, el: this.el }, q };
     return this.last;
   }
-  async grab(_bbox, close) {
+  // behind the head: light and sharpness of the middle of the picture (no face to measure)
+  centreQuality(v) {
+    const vw = v.videoWidth, vh = v.videoHeight, N = 112, side = Math.min(vw, vh) * .5;
+    this.qc.drawImage(v, (vw - side) / 2, (vh - side) / 2, side, side, 0, 0, N, N);
+    const d = this.qc.getImageData(0, 0, N, N).data, g = new Float32Array(N * N); let sum = 0;
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) { g[j] = .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; sum += g[j]; }
+    let ls = 0, ls2 = 0, cnt = 0;
+    for (let y = 1; y < N - 1; y++) for (let x = 1; x < N - 1; x++) { const i = y * N + x, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - N] - g[i + N]; ls += l; ls2 += l * l; cnt++; }
+    const lv = ls2 / cnt - (ls / cnt) ** 2; this.sharpRefB = Math.max((this.sharpRefB || 0) * .99, lv);
+    return { bright: sum / (N * N) / 255, clip: 0, sharpOk: lv >= Math.max(4, .38 * this.sharpRefB), motion: 0, eyesClosed: false, jaw: 0, score: clamp(lv / Math.max(1, this.sharpRefB), .5, 1) };
+  }
+  async grab(_bbox, close, wide) {
+    const v = this.vid, vw = v.videoWidth, vh = v.videoHeight;
+    if (wide || !this.raw) {        // behind the head: the middle 85% of the picture (no face box to crop to)
+      const sw = vw * .85, sh = vh * .85, c = document.createElement('canvas'); c.width = Math.round(sw); c.height = Math.round(sh);
+      c.getContext('2d').drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+      return { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', .92)), w: c.width, h: c.height };
+    }
     // full-resolution still straight from the video track, cropped on device to the head (face box × 1.8)
-    const v = this.vid, vw = v.videoWidth, vh = v.videoHeight, [x0, y0, x1, y1] = this.raw;
+    const [x0, y0, x1, y1] = this.raw;
     const k = close ? 1.25 : 1.8, w = (x1 - x0) * k, h = (y1 - y0) * k * 1.08, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - (y1 - y0) * .06;
     const sx = clamp(cx - w / 2, 0, vw), sy = clamp(cy - h / 2, 0, vh), sw = Math.min(w, vw - sx), sh = Math.min(h, vh - sy);
     const c = document.createElement('canvas'); c.width = Math.round(sw); c.height = Math.round(sh);
@@ -1461,6 +1596,8 @@ const DemoProto = {
     add(find('down', 20)); add(find('down', 0)); add(find('down', -20)); add(find('mid', -20)); add(find('up', -20));
     add(find('mid', 40)); add(find('mid', 60), { ev: 'fast' }); add(find('mid', 80));
     add(find('mid', -40)); add(find('mid', -60)); add(find('mid', -80));
+    for (const az of [-110, -140, 180, 140, 110]) add(find('back', az));
+    add(find('crown', 135)); add(find('crown', 180)); add(find('crown', -135));
     add(find('up', -60)); add(find('up', -40)); add(find('top', -40)); add(find('top', 0), { ev: 'blur' }); add(find('top', 40)); add(find('up', 40), { ev: 'dim' }); add(find('up', 60));
     add(find('down', 60)); add(find('down', 40)); add(find('chin', 50)); add(find('chin', 25));
     W.push({ az: 0, el: -38, d: 'far', st: null, hold: 1.2 });                               // drifted too far back
@@ -1475,7 +1612,7 @@ const DemoProto = {
   setSeg() {
     const w = this.path[this.i]; if (!w) return;
     this.from = { ...this.cur };
-    this.to = { az: w.az, el: w.el, d: this.dist(w.d) / this.dNorm, ox: w.ox || 0 };
+    this.to = { az: this.from.az + wrapDeg(w.az - this.from.az), el: w.el, d: this.dist(w.d) / this.dNorm, ox: w.ox || 0 };   // the short way round
     const ang = Math.hypot(this.to.az - this.from.az, this.to.el - this.from.el), dd = Math.abs(this.to.d - this.from.d), oo = Math.abs(this.to.ox - this.from.ox);
     const speed = w.speed || 36;
     this.segDur = Math.max(.45, ang / speed + dd * 1.1 + oo * .9);
@@ -1527,7 +1664,7 @@ const DemoProto = {
     this.prev = { az, el, d: dist };
     const ek = this.evKind;
     const q = { bright: .5 * this.light, clip: 0, sharpOk: ek !== 'blur' && this.motion < .7, motion: this.motion, eyesClosed: ek === 'blink', jaw: ek === 'mouth' ? .6 : .02, score: .97 };
-    this.last = { found, pts: P, vis: V, bbox: [x0, y0, x1, y1], inFrame, pose: { az, el }, q };
+    this.last = { found, pts: P, vis: V, bbox: [x0, y0, x1, y1], inFrame, pose: { az: wrapDeg(az), el }, q };
     return this.last;
   },
   afterFrame(ev, now) {},
