@@ -22,6 +22,11 @@ jobs:
           OWNER_NAME="${{ github.repository_owner }}"
           echo "OWNER_LC=${OWNER_NAME,,}" >> ${GITHUB_ENV}
 
+      # 2026-12-16: the runner sent stale Docker Hub credentials (401 «incorrect username or password» on the
+      # public node / nginx base images); the base images are public, so pull them anonymously
+      - name: Forget Docker Hub credentials
+        run: docker logout || true
+
       - name: Log in to GHCR
         uses: docker/login-action@v3
         with:
