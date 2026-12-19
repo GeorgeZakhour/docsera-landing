@@ -100,6 +100,9 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 .icon-btn svg { width: 20px; height: 20px; }
 .icon-btn:disabled { opacity: .35; }
 .icon-btn.on { background: #FFD60A; color: #1a1a1a; border-color: #FFD60A; }
+.vhint { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px dashed rgba(42,208,210,.45); background: rgba(42,208,210,.08); color: var(--cam-ink); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.vhint span { flex: 1; color: var(--cam-muted); }
+.vhint b { color: #8FEDEE; font-weight: 800; }
 #camVoice.on { background: rgba(42,208,210,.18); color: #8FEDEE; border-color: rgba(42,208,210,.5); }
 .cam-top .tools { display: flex; gap: 8px; }
 .cam-title { text-align: center; line-height: 1.25; }
@@ -683,7 +686,7 @@ function sensorPose(f) {
     if (A && Math.abs(f.pose.az - A.az) > 4) {                        // confirm the sign while the face is still seen
       const dh = wrapDeg(Motion.h - A.h); if (Math.abs(dh) > 3 && Motion.votes < 30) { Motion.votes++; Motion.sign = Math.sign((f.pose.az - A.az) * dh) || Motion.sign; }
     }
-    S.anchor = { az: f.pose.az, el: f.pose.el, h: Motion.h, pd: Motion.pd };
+    S.anchor = { az: f.pose.az, el: f.pose.el, h: Motion.h, pd: Motion.pd, t: performance.now() };
   }
   if (!S.anchor) return null;
   return { az: wrapDeg(S.anchor.az + Motion.sign * wrapDeg(Motion.h - S.anchor.h)), el: S.anchor.el + (Motion.pd - S.anchor.pd) };
@@ -892,7 +895,8 @@ const VOICE_RULES = [
   [/^الإضاءة ضعيفة/, 'c_dark'], [/عينا المريض|عينيك مفتوحتين/, 'c_eyes_open'], [/فم المريض|فمك مغلق/, 'c_mouth'],
 ];
 const Voice = {
-  on: (() => { try { return localStorage.getItem('scanVoice') !== 'off'; } catch (e) { return true; } })(),
+  // muted until the person turns it on (founder 2026-12-19); the step card offers it
+  on: (() => { try { return localStorage.getItem('scanVoice') === 'on'; } catch (e) { return false; } })(),
   have: null, last: '', lastT: 0, audio: null,
   async load() {
     try { const r = await fetch('vendor/voice/index.json', { cache: 'no-store' }); if (!r.ok) throw 0; this.have = new Set((await r.json()).keys || []); }
@@ -919,12 +923,13 @@ const Voice = {
   stop() { try { this.audio && this.audio.pause(); } catch (e) {} },
 };
 Voice.load();
-$('#camVoice').onclick = () => {
-  Voice.on = !Voice.on; if (!Voice.on) Voice.stop();
-  try { localStorage.setItem('scanVoice', Voice.on ? 'on' : 'off'); } catch (e) {}
-  const b = $('#camVoice'); b.classList.toggle('on', Voice.on); b.setAttribute('aria-pressed', String(Voice.on));
-  toast(Voice.on ? 'الإرشاد الصوتي مفعّل' : 'الإرشاد الصوتي مكتوم');
-};
+function setVoice(on) {
+  Voice.on = on; if (!on) Voice.stop();
+  try { localStorage.setItem('scanVoice', on ? 'on' : 'off'); } catch (e) {}
+  const b = $('#camVoice'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  document.querySelectorAll('.vhint').forEach(h => h.remove());
+}
+$('#camVoice').onclick = () => { setVoice(!Voice.on); toast(Voice.on ? 'الإرشاد الصوتي مفعّل' : 'الإرشاد الصوتي مكتوم'); };
 function stationDist(s, p) {
   let daz = wrapDeg(p.az - s.az), del = p.el - s.el;
   if (s.band === 'mid' && Math.abs(s.az) >= 80 && Math.sign(p.az) === Math.sign(s.az) && Math.abs(p.az) >= 66) daz = 0;   // tracker saturates near profile
@@ -1199,9 +1204,32 @@ function evaluateBack(f, s, out) {
   out.level = 'neutral'; out.note = 'تابع بهدوء'; return out;
 }
 
+/* Round the head (back camera): past ~65° a real face in profile is often lost by the tracker (founder's phone,
+   2026-12-19: «from the side the face is not recognised»). The doctor is moving the phone, so the side shots are
+   placed by the motion sensors from the last tracked pose, as behind the head. Selfie: the head turns, not the
+   phone, so the sensors cannot help there (the step's minimum is reached before the profiles). */
+function sideBySensors(s) {
+  if (!s || s.k !== 'orbit' || S.hold || S.front || S.mode === 'demo' || !S.sp || !Motion.ok) return false;
+  const A = S.anchor; return !!(A && performance.now() - A.t < 12000 && Math.abs(A.az) >= 30);
+}
+function evaluateSide(f, s, out) {
+  const issue = (level, note) => { out.level = level; out.note = note; return out; };
+  const sp = S.sp; out.pose = sp; out.target = stepTarget(s);
+  out.guide = stepGuide(s, out.target, sp, 1);
+  const q = f && f.q;
+  if (Motion.rate > 40) return issue('warn', 'يُرجى التمهّل');
+  if (q && q.bright < .2) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
+  if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
+  let m = null, md = 1e9;
+  for (const st of s.order) { if (st.done || Math.abs(st.az) < 60) continue; const d = stationDist(st, sp); if (d <= 14 && d < md) { m = st; md = d; } }
+  if (m) { out.match = m; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  out.level = 'neutral'; out.note = 'أبقِ الرأس في منتصف الدائرة'; return out;
+}
+
 function evaluate(f) {
   const s = stepNow(), out = { level: 'bad', note: 'ضع الوجه داخل الإطار', guide: '', match: null, target: null, dwell: 0 };
   if (s && s.k === 'back' && !S.hold) return evaluateBack(f, s, out);
+  if ((!f || !f.found) && sideBySensors(s)) return evaluateSide(f, s, out);
   if (!f || !f.found) { out.guide = S.front ? 'وجّه الكاميرا إلى وجهك' : 'وجّه الهاتف إلى وجه المريض'; return out; }
   const sizeRel = (f.bbox[3] - f.bbox[1]) / (2 * G.r);
   out.target = stepTarget(s);
@@ -1378,7 +1406,7 @@ const Capture = {
         ev.dwell = this.dwellT / 300;
         if (this.dwellT >= 300) { this.capture(ev.match, f); this.dwellSt = null; this.dwellT = 0; this.cooldown = now + 260; ev.dwell = 0; }
       } else { this.dwellSt = null; this.dwellT = 0; }
-      drawHud(f, ev, now);
+      drawHud(ev.pose ? Object.assign({}, f, { pose: ev.pose }) : f, ev, now);
       this.showNote(ev, now);
       if (this.src.afterFrame) this.src.afterFrame(ev, now);
     };
@@ -1459,10 +1487,11 @@ const Capture = {
     const body = s.k === 'prep'
       ? `<ul class="check">${S.front ? `<li>${T.self}</li>` : `<li>${T.doc}</li><li>${T.pat}</li>`}<li>${S.front ? 'ثبّت وجهك داخل الدائرة لحظة، وسيُفحص الضوء والمسافة.' : 'وجّه الهاتف إلى الوجه داخل الدائرة، وسيُفحص الضوء والمسافة.'}</li></ul>`
       : `<div class="say">${S.front ? `<div><i>${icPhone}</i><span>${T.self}</span></div>` : `<div><i>${icPhone}</i><span>${T.doc}</span></div><div class="patient"><i>${icSay}</i><span>${T.pat}</span></div>`}</div>`;
-    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
+    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}${Voice.have && Voice.have.size && !Voice.on ? `<button class="vhint" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><span>يمكنك تشغيل الإرشاد الصوتي ليرافقك في كل خطوة</span><b>تشغيل</b></button>` : ''}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
     const host = o.querySelector('#ill3d');
     Illo3D.mount(host, s.k).then(() => { const sv = host.querySelector('svg.ill'); if (sv && host.querySelector('canvas')) sv.remove(); }).catch(() => {});
     Voice.say('v_' + s.k, true);
+    const vh = o.querySelector('.vhint'); if (vh) vh.onclick = () => { setVoice(true); Voice.say('v_' + s.k, true); };
     const go = () => {
       clearTimeout(this.goT); if (o.hidden) return;
       if (s.k === 'prep' && S.mode === 'live') Motion.enable();   // iPhone asks for the motion sensors inside a tap
@@ -1549,7 +1578,7 @@ const Tracker = {
       onProgress(.45);
       const model = new Uint8Array(await fetchBin('vendor/face_landmarker.task', p => onProgress(.45 + p * .33), 5011464));
       onProgress(.8);
-      const opts = d => ({ baseOptions: { modelAssetBuffer: model, delegate: d }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true, minFaceDetectionConfidence: .5, minFacePresenceConfidence: .5, minTrackingConfidence: .5 });
+      const opts = d => ({ baseOptions: { modelAssetBuffer: model, delegate: d }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true, outputFacialTransformationMatrixes: true, minFaceDetectionConfidence: .4, minFacePresenceConfidence: .35, minTrackingConfidence: .35 });
       let lm;
       try { lm = await FaceLandmarker.createFromOptions(fileset, opts('GPU')); } catch (e) { lm = await FaceLandmarker.createFromOptions(fileset, opts('CPU')); }
       onProgress(1);
@@ -2077,6 +2106,6 @@ $('#dBack').onclick = () => show('viewer');
 $('#dNew').onclick = () => { Proc.reset(); Viewer.teardown(); $('#consent').checked = false; $('#startBtn').disabled = true; show('start'); };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'live' && !$('#scr-camera').hidden) { /* the browser pauses the track itself */ } });
-window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice };
+window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose };
 </script>
 </body></html>
