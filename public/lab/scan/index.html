@@ -272,7 +272,15 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
 .segs i b { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--teal); border-radius: 5px; transition: width .35s; }
 [dir="rtl"] .segs i b { inset: 0 0 0 auto; }
 .segs i.done b { background: var(--ok); width: 100% !important; }
-.skip { position: absolute; left: 50%; transform: translateX(-50%); top: calc(66% + 30px); border: 1px solid var(--cam-line); background: rgba(255,255,255,.1); color: var(--cam-ink); border-radius: 999px; padding: 7px 16px; font-weight: 700; font-size: 13.5px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.cam-bottom > .skip { width: auto; justify-self: center; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--cam-line); color: var(--cam-ink); border-radius: 999px; padding: 9px 20px; font: inherit; font-weight: 700; font-size: 14.5px; cursor: pointer; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  background: linear-gradient(to left, rgba(61,220,151,.42) var(--p, 0%), rgba(255,255,255,.12) var(--p, 0%)); animation: skipIn .25s ease-out; }
+.cam-bottom > .skip.next { border-color: rgba(61,220,151,.7); }
+.cam-bottom > .skip[hidden] { display: none; }
+.cam-bottom > .skip[hidden] + .reqs { display: flex; }
+.cam-bottom > .skip:not([hidden]) + .reqs { display: none; }
+@keyframes skipIn { from { opacity: 0; transform: translateY(6px); } }
+.strip img.better { animation: better .6s ease-out; }
+@keyframes better { 0% { box-shadow: 0 0 0 0 rgba(61,220,151,.9); } 100% { box-shadow: 0 0 0 7px rgba(61,220,151,0); } }
 .intro { text-align: center; }
 .intro .badge { justify-self: center; display: inline-flex; gap: 6px; align-items: center; padding: 4px 12px; border-radius: 999px; background: rgba(42,208,210,.14); color: #8FEDEE; font-size: 12.5px; font-weight: 700; }
 .intro .k { font-size: 12.5px; color: var(--cam-muted); font-weight: 600; }
@@ -398,9 +406,9 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
   </div>
   <div class="note" id="note"><span class="dot"></span><span class="t" id="noteTxt">ضع الوجه داخل الإطار</span></div>
   <div class="guide" id="guide"></div>
-  <button class="skip" id="skipBtn" hidden>تخطَّ الزوايا الباقية في هذه الخطوة</button>
   <div class="stepdone" id="stepDone" aria-live="polite"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><b id="stepDoneTxt"></b></div>
   <div class="cam-bottom">
+    <button class="skip" id="skipBtn" type="button" hidden><span>الخطوة التالية</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
     <div class="reqs">
       <span class="req" id="reqMin">الحد الأدنى ٠/٢٤</span>
       <span class="req" id="reqEyes">العينان عن قرب</span>
@@ -616,6 +624,17 @@ function buildStations() {
 const wrapDeg = a => ((a % 360) + 540) % 360 - 180;
 const isBack = st => st && (st.band === 'back' || st.band === 'crown');
 const TOL = 11, MIN_SHOTS = 24, CLOSE_SIZE = 1.3;
+/* A sweep, not a target (founder 2026-12-22: «a point I could not reach — stressful, I could not continue»).
+   The reconstruction needs the head COVERED from every side, not exact angles, so in the current step a point is
+   taken anywhere within SWEEP of it (and closer to it than to any other point + SLACK: the shots stay spread),
+   never within SEP of a shot already taken; a later pose much nearer a taken point replaces its shot quietly. */
+const SWEEP = { circle: 14, orbit: 17, high: 17, low: 17 }, SEP = 8, SLACK = 6, AUTO_NEXT_MS = 4500;
+// with the selfie camera the head turns AND tilts while the eyes stay on the screen: the far combined angles are
+// not asked for (they are still taken if met on the way)
+const hardSelfie = st => ((st.band === 'up' || st.band === 'down') && Math.abs(st.az) >= 60) || (st.band === 'chin' && Math.abs(st.az) >= 50);
+const minShots = () => S.front ? 20 : MIN_SHOTS;
+// «لقطة واحدة / لقطتان / ٥ لقطات / ١٢ لقطة» (the counted noun agrees with its number)
+const shotsAr = n => n <= 1 ? 'لقطة واحدة' : n === 2 ? 'لقطتان' : n <= 10 ? `${ar(n)} لقطات` : `${ar(n)} لقطة`;
 
 /* ---------------- the guided steps ----------------
    The 32 stations are visited in a fixed choreography instead of «the nearest one»:
@@ -654,6 +673,16 @@ function stepCanSkip(s) {
   if (!s || s.k === 'prep' || stepDone(s) < s.min) return false;
   if (s.k === 'low') return s.order.filter(x => x.band === 'chin' && x.done).length >= 2;
   return true;
+}
+// a step left below its minimum (the catch-up round at the end goes back to these only)
+const stepShort = s => !!s && s.k !== 'prep' && !s.optional && s.order.length > 0 && !stepCanSkip(s);
+// the camera decides the path: the selfie path leaves out the far combined angles (a point already taken stays)
+function applyMode() {
+  for (const s of S.steps || []) {
+    if (!s.full) { s.full = s.order; s.min0 = s.min; }
+    s.order = S.front ? s.full.filter(x => !hardSelfie(x) || x.done) : s.full;
+    s.min = Math.min(s.min0, S.front && (s.k === 'high' || s.k === 'low') ? 4 : s.min0, s.order.length);
+  }
 }
 
 /* The phone's motion sensors: where the camera looks (compass heading, and how far it tilts down). Behind the head
@@ -937,8 +966,17 @@ function stationDist(s, p) {
   if (s.band === 'chin' && p.el <= -28) del = 0;                                                         // ...and looking up from under the chin
   if (s.band === 'top' && p.el >= 31) del = 0;
   if (s.band === 'crown' && s.el >= 80) { if (p.el >= 72) return 0; daz = 0; }                          // straight over the crown: any side
+  // a head turned 50°+ away: the tracker's height reading is its weakest (the stuck «from below, 60°» point of
+  // 2026-12-22), so the height counts for less there
+  if ((s.band === 'mid' || s.band === 'up' || s.band === 'down') && Math.abs(s.az) >= 50) del *= .65;
   return Math.hypot(daz * .9, del);
 }
+// how far apart two real shots are (no station rules: the plain angle)
+const poseGap = (a, b) => Math.hypot(wrapDeg(a.az - b.az) * .9, a.el - b.el);
+const faceShot = sh => sh && sh.pose && !sh.close && !sh.back;
+// no shot already taken (but [exceptId]'s own) within SEP of this pose: every new shot adds a new view
+const shotClear = (pose, exceptId) => S.shots.every(sh => !faceShot(sh) || sh.station === exceptId || poseGap(sh.pose, pose) >= SEP);
+const shotOf = st => S.shots.find(sh => sh.station === st.id);
 
 /* ---------------- HUD geometry ---------------- */
 const stage = $('#stage'), hud = $('#hud'), hctx = hud.getContext('2d');
@@ -949,7 +987,6 @@ function layoutHud() {
   hud.width = W * dpr; hud.height = H * dpr;
   $('#note').style.top = (G.cy + G.r + 50) + 'px';
   $('#guide').style.top = (G.cy + G.r + 92) + 'px';
-  $('#skipBtn').style.top = (G.cy + G.r + 130) + 'px';
   $('#stepDone').style.top = G.cy + 'px';
   if (Capture.src && Capture.src.resize) Capture.src.resize();
 }
@@ -1130,15 +1167,26 @@ function drawEyesFrame(f, ev, now) {
 
 /* ---------------- frame evaluation ---------------- */
 // a station the pose is inside right now (any step's: an extra angle is never wasted)
-function matchStation(pose, sizeRel) {
-  let match = null, md = 1e9;
-  for (const s of S.stations) {
-    if (s.done) continue;
-    const d = stationDist(s, pose);
-    if (s.close) { if (Math.abs(pose.az) < 13 && Math.abs(pose.el) < 13 && sizeRel >= CLOSE_SIZE && d < md) { match = s; md = d; } continue; }
-    if (d <= TOL && sizeRel >= .6 && sizeRel <= 1.16 && d < md) { match = s; md = d; }
+// → { st, d, upgrade } or null. The current step's points are a sweep (SWEEP / SLACK / SEP above); another step's
+// point is still taken when met squarely (TOL). An unfilled point always wins over a quiet upgrade.
+function matchStation(pose, sizeRel, q) {
+  const s = stepNow(), mine = new Set((s && s.order) || []), R = (s && SWEEP[s.k]) || TOL;
+  const face = S.stations.filter(x => !x.close && !isBack(x));
+  const nearestOther = st => face.reduce((m, o) => o === st ? m : Math.min(m, stationDist(o, pose)), 1e9);
+  let best = null, bd = 1e9, up = null, ud = 1e9;
+  for (const st of S.stations) {
+    if (isBack(st)) continue;
+    const d = stationDist(st, pose);
+    if (st.close) { if (!st.done && Math.abs(pose.az) < 13 && Math.abs(pose.el) < 13 && sizeRel >= CLOSE_SIZE && d < bd) { best = st; bd = d; } continue; }
+    if (sizeRel < .6 || sizeRel > 1.16 || d > (mine.has(st) ? R : TOL)) continue;
+    if (mine.has(st) && d > nearestOther(st) + SLACK) continue;                 // nearer another point: that one's view
+    if (!st.done) { if (d < bd && shotClear(pose)) { best = st; bd = d; } continue; }
+    if (!mine.has(st)) continue;
+    const sh = shotOf(st);                                                       // taken loosely: a much nearer pose replaces it
+    if (sh && sh.blob && sh.d > 6 && d < sh.d - 4 && d < ud && (q?.score ?? 1) >= (sh.score ?? 0) * .9 && shotClear(pose, st.id)) { up = st; ud = d; }
   }
-  return match;
+  if (best) return { st: best, d: bd, upgrade: false };
+  return up ? { st: up, d: ud, upgrade: true } : null;
 }
 
 // ONE line that says what to do now, in the words of the step
@@ -1161,13 +1209,17 @@ function stepGuide(s, t, pose, sizeRel) {
     return sizeRel < CLOSE_SIZE ? (S.front ? 'قرّب الهاتف حتى يملأ وجهك الإطار' : 'اقترب حتى يملأ الوجه الإطار') : 'ثبّت… لقطة العينين';
   }
   const dEl = t.el - pose.el, dAz = t.az - pose.az;
-  const elOk = t.el <= -35 ? pose.el <= -28 : t.el >= 38 ? pose.el >= 31 : Math.abs(dEl) <= 9;
+  // ONE instruction: the larger of the two misses (weighted as the matcher weighs them), never both at once
+  const wide = (t.band === 'mid' || t.band === 'up' || t.band === 'down') && Math.abs(t.az) >= 50;
+  const eEl = t.el <= -35 ? (pose.el <= -28 ? 0 : dEl) : t.el >= 38 ? (pose.el >= 31 ? 0 : dEl) : dEl * (wide ? .65 : 1);
+  const eAz = Math.abs(t.az) >= 80 && Math.sign(pose.az) === Math.sign(t.az) && Math.abs(pose.az) >= 66 ? 0 : dAz * .9;
+  const elOk = Math.abs(eEl) <= 7 || Math.abs(eEl) < Math.abs(eAz);
   if (!elOk) {
     if (S.front) return dEl > 0 ? 'اخفض ذقنك قليلًا' : 'ارفع ذقنك قليلًا';
     if (dEl > 0) return t.el >= 30 ? 'ارفع الهاتف فوق الرأس ووجّهه نحو الوجه' : 'ارفع الهاتف قليلًا';
     return t.el <= -30 ? 'أنزل الهاتف تحت الذقن ووجّهه إلى الأعلى' : 'أنزل الهاتف قليلًا';
   }
-  const azOk = Math.abs(t.az) >= 80 ? (Math.sign(pose.az) === Math.sign(t.az) && Math.abs(pose.az) >= 66) : Math.abs(dAz) <= 8;
+  const azOk = Math.abs(eAz) <= 7;
   if (!azOk) {
     if (S.front) return 'أدر رأسك ببطء إلى ' + (dAz > 0 ? 'اليمين' : 'اليسار');
     const far = Math.abs(t.az) >= 60 && Math.abs(dAz) > 15 ? (Math.abs(t.az) >= 80 ? ' حتى ترى الأذن' : '') : '';
@@ -1201,7 +1253,7 @@ function evaluateBack(f, s, out) {
   if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
   let m = null, md = 1e9;
   for (const st of s.order) { if (st.done) continue; const d = stationDist(st, sp); if (d <= 18 && d < md) { m = st; md = d; } }   // a sweep: any unfilled point within reach
-  if (m) { out.match = m; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  if (m) { out.match = m; out.d = md; out.pose = sp; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
   out.level = 'neutral'; out.note = 'تابع بهدوء'; return out;
 }
 
@@ -1223,7 +1275,7 @@ function evaluateSide(f, s, out) {
   if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
   let m = null, md = 1e9;
   for (const st of s.order) { if (st.done || Math.abs(st.az) < 60) continue; const d = stationDist(st, sp); if (d <= 14 && d < md) { m = st; md = d; } }
-  if (m) { out.match = m; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  if (m) { out.match = m; out.d = md; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
   out.level = 'neutral'; out.note = 'أبقِ الرأس في منتصف الدائرة'; return out;
 }
 
@@ -1234,7 +1286,8 @@ function evaluate(f) {
   if (!f || !f.found) { out.guide = S.front ? 'وجّه الكاميرا إلى وجهك' : 'وجّه الهاتف إلى وجه المريض'; return out; }
   const sizeRel = (f.bbox[3] - f.bbox[1]) / (2 * G.r);
   out.target = stepTarget(s);
-  const match = S.hold ? null : matchStation(f.pose, sizeRel);
+  const m = S.hold ? null : matchStation(f.pose, sizeRel, f.q), match = m && m.st;
+  out.pose = f.pose;
   const closeMode = !!(match && match.close) || !!(out.target && out.target.close && sizeRel > 1.1);
   const fcx = (f.bbox[0] + f.bbox[2]) / 2, fcy = (f.bbox[1] + f.bbox[3]) / 2;
   const off = Math.hypot(fcx - G.cx, fcy - G.cy) / G.r;
@@ -1257,8 +1310,9 @@ function evaluate(f) {
     if (Math.abs(f.pose.az) > 15 || Math.abs(f.pose.el) > 15) { out.level = 'neutral'; out.note = 'قابِل الوجه مباشرة'; return out; }
     out.level = 'ready'; out.note = 'ممتاز: المسافة والإضاءة مناسبتان'; out.guide = 'ثبات لحظة…'; return out;
   }
-  if (match) { out.match = match; out.level = 'ready'; out.note = match.close ? 'ثبّت… لقطة العينين' : 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  if (match && !m.upgrade) { out.match = match; out.d = m.d; out.level = 'ready'; out.note = match.close ? 'ثبّت… لقطة العينين' : 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
   out.level = 'neutral';
+  if (match) { out.match = match; out.d = m.d; out.upgrade = true; }             // a nearer view of a taken point: quietly
   const near = S.stations.find(x => x.done && !x.close && stationDist(x, f.pose) <= TOL);
   out.note = near ? 'التُقطت هذه الزاوية، تابع' : 'تابع بهدوء';
   return out;
@@ -1271,7 +1325,7 @@ const Capture = {
   async begin(mode) {
     this.stop();
     S.mode = mode; S.stations = buildStations(); S.shots.forEach(s => URL.revokeObjectURL(s.url)); S.shots = []; S.t0 = 0; S.tFirst = 0; S.captureSecs = 0;
-    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = [];
+    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = []; S.catchUp = false; S.upgrades = 0; applyMode();
     $('#skipBtn').hidden = true; $('#camVoice').hidden = !(Voice.have && Voice.have.size); $('#stepDone').classList.remove('show');
     Proc.reset();
     $('#strip').innerHTML = '<span class="empty">الصور الملتقطة تظهر هنا</span>';
@@ -1312,7 +1366,7 @@ const Capture = {
   },
 
   async startLive(front) {
-    S.front = front; this.setMode('live');
+    S.front = front; this.setMode('live'); applyMode(); this.updateCounters();
     const vid = $('#vid'); vid.classList.toggle('mirror', front);
     if (!navigator.mediaDevices?.getUserMedia) { this.unavailable('getUserMedia unavailable'); return; }
     try {
@@ -1369,7 +1423,7 @@ const Capture = {
   },
 
   async startDemo() {
-    S.front = false;
+    S.front = false; applyMode();
     this.loadingOverlay('تجهيز العرض التوضيحي…', 'رأس مولَّد حاسوبيًا يدور أمام كاميرا افتراضية.');
     try { this.src = await DemoSource.create(S.gender, p => { const b = $('#ldBar'); if (b) b.style.width = Math.round(p * 100) + '%'; }); }
     catch (e) { const o = this.overlay('<div class="ov-card"><h3>تعذّر تحميل العرض التوضيحي</h3><p>تحقّق من الاتصال ثم أعد المحاولة.</p><button class="btn primary" id="ovRetry">إعادة المحاولة</button><div class="err"></div></div>'); o.querySelector('.err').textContent = String(e.message || e); o.querySelector('#ovRetry').onclick = () => this.begin('demo'); return; }
@@ -1394,18 +1448,34 @@ const Capture = {
         if (ev.level === 'ready') { this.prepT = (this.prepT || 0) + dt * 1000; ev.dwell = this.prepT / 900; if (this.prepT >= 900) { this.prepT = 0; this.completeStep(); } }
         else this.prepT = 0;
       }
-      if (s && !S.hold) {
-        const canSkip = stepCanSkip(s) && now - (this.lastShotT || now) > 6000;
-        if ($('#skipBtn').hidden === canSkip) $('#skipBtn').hidden = !canSkip;
+      if (s && !S.hold && s.k !== 'prep') {
+        // never stuck on a point (founder 2026-12-22): once the step has its minimum, a pause with no new shot moves
+        // on by itself (the button shows the countdown and moves on at once); below the minimum, after a long
+        // pause, the step can still be left (the catch-up round at the end comes back for what is missing)
+        const idle = now - (this.lastShotT || now), met = stepCanSkip(s), btn = $('#skipBtn');
+        if (ev.match && !ev.upgrade) this.idleFrom = now;                          // taking a shot: the clock waits
+        const quiet = Math.min(idle, now - (this.idleFrom || 0));
+        const show = met ? quiet > 1200 : (quiet > 9000 && s.k !== 'eyes');
+        if (btn.hidden === show) btn.hidden = !show;
+        if (show) {
+          const label = met ? 'الخطوة التالية' : 'تخطَّ هذه الخطوة';
+          if (btn.dataset.l !== label) { btn.dataset.l = label; btn.querySelector('span').textContent = label; btn.classList.toggle('next', met); }
+          btn.style.setProperty('--p', met ? (clamp((quiet - 1200) / (AUTO_NEXT_MS - 1200), 0, 1) * 100).toFixed(1) + '%' : '0%');
+        }
+        if (met && quiet > AUTO_NEXT_MS) this.completeStep();
         // say the line out loud once it has held for a moment (the doctor is looking at the patient, not the screen)
         const said = ev.level === 'warn' ? ev.note : ev.guide;   // a problem first, else the direction
         if (said && ev.level !== 'ready') { if (said !== this.gPend) { this.gPend = said; this.gSince = now; } else if (now - this.gSince > 1500) Voice.say(said); }
       }
-      // dwell → capture
-      if (ev.level === 'ready' && ev.match && now > this.cooldown) {
+      // dwell → capture (or, for a nearer view of a point already taken, a quiet replacement)
+      if (ev.match && (ev.level === 'ready' || ev.upgrade) && now > this.cooldown && !S.hold) {
         if (this.dwellSt === ev.match) this.dwellT += dt * 1000; else { this.dwellSt = ev.match; this.dwellT = 0; }
-        ev.dwell = this.dwellT / 300;
-        if (this.dwellT >= 300) { this.capture(ev.match, f); this.dwellSt = null; this.dwellT = 0; this.cooldown = now + 260; ev.dwell = 0; }
+        ev.dwell = ev.upgrade ? 0 : this.dwellT / 300;
+        if (this.dwellT >= 300) {
+          const pose = ev.pose || (f && f.pose);
+          if (ev.upgrade) this.upgrade(ev.match, f, pose, ev.d); else this.capture(ev.match, f, pose, ev.d);
+          this.dwellSt = null; this.dwellT = 0; this.cooldown = now + 260; ev.dwell = 0;
+        }
       } else { this.dwellSt = null; this.dwellT = 0; }
       drawHud(ev.pose ? Object.assign({}, f, { pose: ev.pose }) : f, ev, now);
       this.showNote(ev, now);
@@ -1446,20 +1516,35 @@ const Capture = {
     try { this.wake?.release(); } catch (e) {} this.wake = null;
   },
 
-  async capture(st, f) {
+  async capture(st, f, pose, d) {
     st.done = true;
     if (!S.tFirst) S.tFirst = performance.now();
     const fl = $('#flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
     shutter(); try { navigator.vibrate?.(28); } catch (e) {}
-    const shot = { station: st.id, band: st.band, blob: null, url: '', score: f.q.score ?? 1 };
+    const shot = { station: st.id, band: st.band, blob: null, url: '', score: f?.q?.score ?? 1, close: !!st.close, back: isBack(st),
+      pose: pose ? { az: pose.az, el: pose.el } : null, d: d ?? 0 };
     S.shots.push(shot);
     this.updateCounters();
     try { const r = await this.src.grab(f.bbox, st.close, isBack(st)); shot.blob = r.blob; shot.w = r.w; shot.h = r.h; shot.url = URL.createObjectURL(r.blob); } catch (e) { shot.url = ''; }
     this.addThumb(shot);
-    this.lastShotT = performance.now();
+    this.lastShotT = performance.now(); this.idleFrom = this.lastShotT;
     const s = stepNow();
     if (s && !S.hold && s.order.length && s.order.every(x => x.done)) this.completeStep();
     else if (S.stations.every(x => x.done)) this.completeStep();
+  },
+  // a nearer view of a point taken loosely: the same file, a better angle — no shutter, the thumbnail just refreshes
+  async upgrade(st, f, pose, d) {
+    const shot = shotOf(st); if (!shot || shot.busy) return;
+    shot.busy = true; const was = { d: shot.d, pose: shot.pose };
+    shot.d = d; shot.pose = { az: pose.az, el: pose.el };                         // claimed now: no second upgrade meanwhile
+    try {
+      const r = await this.src.grab(f.bbox, st.close, isBack(st));
+      if (shot.url) URL.revokeObjectURL(shot.url);
+      Object.assign(shot, { blob: r.blob, w: r.w, h: r.h, url: URL.createObjectURL(r.blob), score: f?.q?.score ?? shot.score });
+      if (shot.img) { shot.img.src = shot.url; shot.img.classList.remove('better'); void shot.img.offsetWidth; shot.img.classList.add('better'); }
+      S.upgrades = (S.upgrades || 0) + 1;
+    } catch (e) { Object.assign(shot, was); }
+    shot.busy = false;
   },
   // a step is complete: a check in the middle, a chime, then the next step's card
   completeStep(skipped) {
@@ -1473,9 +1558,14 @@ const Capture = {
     clearTimeout(this.stepT);
     this.stepT = setTimeout(() => {
       if ($('#scr-camera').hidden) return;
-      do { S.si++; } while (S.steps[S.si] && S.steps[S.si].order.every(x => x.done));   // a step already filled on the way is passed
+      if (S.catchUp) { const k = S.steps.findIndex((st, i) => i > S.si && stepShort(st)); S.si = k < 0 ? S.steps.length : k; }
+      else do { S.si++; } while (S.steps[S.si] && S.steps[S.si].order.every(x => x.done));   // a step already filled on the way is passed
       this.updateCounters();
-      if (!S.steps[S.si]) { this.allDone(); return; }
+      if (!S.steps[S.si]) {
+        const k = S.catchUp || this.canFinish() ? -1 : S.steps.findIndex(stepShort);
+        if (k > 0) { S.catchUp = true; S.si = k; this.updateCounters(); this.showIntro(); return; }
+        this.allDone(); return;
+      }
       this.showIntro();
     }, s.k === 'prep' || skipped ? 300 : 1250);
   },
@@ -1488,7 +1578,7 @@ const Capture = {
     const body = s.k === 'prep'
       ? `<ul class="check">${S.front ? `<li>${T.self}</li>` : `<li>${T.doc}</li><li>${T.pat}</li>`}<li>${S.front ? 'ثبّت وجهك داخل الدائرة لحظة، وسيُفحص الضوء والمسافة.' : 'وجّه الهاتف إلى الوجه داخل الدائرة، وسيُفحص الضوء والمسافة.'}</li></ul>`
       : `<div class="say">${S.front ? `<div><i>${icPhone}</i><span>${T.self}</span></div>` : `<div><i>${icPhone}</i><span>${T.doc}</span></div><div class="patient"><i>${icSay}</i><span>${T.pat}</span></div>`}</div>`;
-    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}${Voice.have && Voice.have.size && !Voice.on ? `<button class="vhint" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><span>يمكنك تشغيل الإرشاد الصوتي ليرافقك في كل خطوة</span><b>تشغيل</b></button>` : ''}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
+    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${S.catchUp ? `<span class="opt">بقيت ${shotsAr(Math.max(1, s.min - stepDone(s)))} في هذه الخطوة لإكمال النموذج</span>` : ''}${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}${Voice.have && Voice.have.size && !Voice.on ? `<button class="vhint" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><span>يمكنك تشغيل الإرشاد الصوتي ليرافقك في كل خطوة</span><b>تشغيل</b></button>` : ''}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
     const host = o.querySelector('#ill3d');
     Illo3D.mount(host, s.k).then(() => { const sv = host.querySelector('svg.ill'); if (sv && host.querySelector('canvas')) sv.remove(); }).catch(() => {});
     Voice.say('v_' + s.k, true);
@@ -1506,7 +1596,7 @@ const Capture = {
   },
   addThumb(shot) {
     const strip = $('#strip'); strip.querySelector('.empty')?.remove();
-    const img = new Image(); img.alt = 'لقطة'; if (shot.url) img.src = shot.url;
+    const img = new Image(); img.alt = 'لقطة'; if (shot.url) img.src = shot.url; shot.img = img;
     strip.prepend(img);
     if (!shot.url || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const fly = new Image(); fly.src = shot.url; fly.className = 'fly';
@@ -1522,7 +1612,8 @@ const Capture = {
   },
   canFinish() {
     const n = S.shots.length, eyes = S.stations.some(s => s.close && s.done), chin = S.stations.filter(s => s.band === 'chin' && s.done).length;
-    return n >= MIN_SHOTS && eyes && chin >= 2;
+    // after the catch-up round the floor is softer (never a dead end: what was reachable is enough to build from)
+    return S.catchUp ? n >= minShots() - 6 && eyes : n >= minShots() && eyes && chin >= 2;
   },
   updateCounters() {
     const n = S.shots.length, T = S.stations.length || 40, s = stepNow(), steps = S.steps || [];
@@ -1536,7 +1627,7 @@ const Capture = {
       $('#sbIdx').textContent = s.k === 'prep' ? '' : `الخطوة ${ar(S.si)} من ${ar(real.length)}`;
     } else { $('#sbName').textContent = 'اكتمل التصوير'; $('#sbCount').textContent = `${ar(n)} / ${ar(T)}`; $('#sbWhoTxt').textContent = 'جاهز للبناء'; $('#sbIdx').textContent = ''; }
     const eyes = S.stations.some(s => s.close && s.done), chin = S.stations.filter(s => s.band === 'chin' && s.done).length;
-    const rm = $('#reqMin'); rm.textContent = `الحد الأدنى ${ar(Math.min(n, MIN_SHOTS))}/${ar(MIN_SHOTS)}`; rm.classList.toggle('met', n >= MIN_SHOTS);
+    const mn = minShots() - (S.catchUp ? 6 : 0), rm = $('#reqMin'); rm.textContent = `الحد الأدنى ${ar(Math.min(n, mn))}/${ar(mn)}`; rm.classList.toggle('met', n >= mn);
     const re = $('#reqEyes'); re.textContent = eyes ? 'العينان ✓' : 'العينان عن قرب'; re.classList.toggle('met', eyes);
     const rc = $('#reqChin'); rc.textContent = `تحت الذقن ${ar(Math.min(chin, 2))}/٢`; rc.classList.toggle('met', chin >= 2);
     $('#finishBtn').disabled = !this.canFinish();
@@ -1546,6 +1637,12 @@ const Capture = {
   },
   allDone() {
     S.hold = true; S.si = S.steps.length; this.updateCounters();
+    if (!this.canFinish()) {                                                     // still short: say what, offer the way back
+      const k = Math.max(1, S.steps.findIndex(stepShort)), miss = Math.max(1, minShots() - 6 - S.shots.length);
+      const o = this.overlay(`<div class="ov-card"><h3>بقيت لقطات قليلة</h3><p>${S.stations.some(x => x.close && x.done) ? `بقيت ${shotsAr(miss)} على الأقل ليُبنى الرأس بدقة.` : 'بقيت لقطة العينين عن قرب ليُبنى الرأس بدقة.'}</p><button class="btn primary" id="ovMore">أكمل اللقطات الناقصة</button></div>`);
+      o.querySelector('#ovMore').onclick = () => { o.hidden = true; S.catchUp = true; S.si = S.stations.some(x => x.close && x.done) ? k : S.steps.findIndex(st => st.k === 'eyes'); this.updateCounters(); this.showIntro(); };
+      return;
+    }
     Voice.say('c_all_done', true);
     chime(); $('#finishBtn').classList.add('pulse');
     if (S.mode === 'demo') { clearTimeout(this.autoT); this.autoT = setTimeout(() => { if (!$('#scr-camera').hidden && S.mode === 'demo') this.finish(); }, 2200); }
@@ -1585,7 +1682,7 @@ $('#saveShots').onclick = async () => {
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 };
 $('#finishBtn').onclick = () => Capture.finish();
-$('#skipBtn').onclick = () => Capture.completeStep();
+$('#skipBtn').onclick = () => { const s = stepNow(); if (s && !S.hold) Capture.completeStep(!stepCanSkip(s)); };
 $('#camClose').onclick = () => { Capture.stop(); clearTimeout(Capture.autoT); show('start'); };
 $('#camFlip').onclick = async () => {
   if (S.mode !== 'live') return; Capture.stop(); $('#camFlip').disabled = false;
@@ -2134,6 +2231,6 @@ $('#dBack').onclick = () => show('viewer');
 $('#dNew').onclick = () => { Proc.reset(); Viewer.teardown(); $('#consent').checked = false; $('#startBtn').disabled = true; show('start'); };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'live' && !$('#scr-camera').hidden) { /* the browser pauses the track itself */ } });
-window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose, zipStore };
+window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose, zipStore, matchStation, applyMode, stepShort, stationDist };
 </script>
 </body></html>
