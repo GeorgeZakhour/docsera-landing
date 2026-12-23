@@ -410,9 +410,9 @@ h1, h2, h3 { text-wrap: balance; margin: 0; line-height: 1.35; }
   <div class="cam-bottom">
     <button class="skip" id="skipBtn" type="button" hidden><span>الخطوة التالية</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button>
     <div class="reqs">
-      <span class="req" id="reqMin">الحد الأدنى ٠/٢٤</span>
+      <span class="req" id="reqMin">الوجه ٠٪</span>
       <span class="req" id="reqEyes">العينان عن قرب</span>
-      <span class="req" id="reqChin">تحت الذقن ٠/٢</span>
+      <span class="req" id="reqChin">الجانبان ٠/٦</span>
     </div>
     <div class="strip" id="strip"><span class="empty">الصور الملتقطة تظهر هنا</span></div>
     <div class="cam-row">
@@ -606,83 +606,88 @@ function chime() {
   try { const t = actx.currentTime; [784, 1046].forEach((fq, i) => { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = fq; g.gain.setValueAtTime(.0001, t + i * .12); g.gain.exponentialRampToValueAtTime(.08, t + i * .12 + .02); g.gain.exponentialRampToValueAtTime(.0001, t + i * .12 + .5); o.connect(g).connect(actx.destination); o.start(t + i * .12); o.stop(t + i * .12 + .55); }); } catch (e) {}
 }
 
-/* ---------------- stations ---------------- */
-function buildStations() {
-  const st = [], add = (az, el, band) => st.push({ id: st.length, az, el, band, close: false, done: false });
-  for (const az of [-80, -60, -40, -20, 0, 20, 40, 60, 80]) add(az, 0, 'mid');
-  for (const az of [-60, -40, -20, 0, 20, 40, 60]) add(az, 22, 'up');
-  for (const az of [-60, -40, -20, 0, 20, 40, 60]) add(az, -22, 'down');
-  for (const az of [-40, 0, 40]) add(az, 40, 'top');
-  for (const az of [-50, -25, 0, 25, 50]) add(az, -38, 'chin');
-  st.push({ id: st.length, az: 0, el: 0, band: 'eyes', close: true, done: false });
-  // behind the head and over the crown (founder 2026-12-16): no face is visible there, the phone's own motion
-  // sensors place it (see Motion). Ids after the eyes so the first 32 keep their numbers (server masks, app).
-  for (const az of [-110, -140, 180, 140, 110]) add(az, 5, 'back');
-  add(180, 85, 'crown');                                              // ONE shot straight over the crown, phone flat
+// a soft blip for each new part of the ring; its pitch rises as the step fills (heard without looking at the screen)
+function tick(v = .55) {
+  if (!actx) return;
+  try {
+    const s = stepNow(), p = s && s.order.length ? stepDone(s) / s.order.length : 0;
+    const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = 660 + 520 * p;
+    g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.06 * v, t + .012); g.gain.exponentialRampToValueAtTime(.0001, t + .11);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .13);
+  } catch (e) {}
+}
+
+/* ---------------- coverage, not points (founder 2026-12-23: «still there are points») ----------------
+   Like enrolling Face ID: a ring round the face fills wherever the face has been seen from; no angle is ever asked
+   for. Frames are taken continuously and silently — a new one whenever the view is SPACING° away from every frame
+   already kept — so the server gets many overlapping full-resolution views (the 24 cropped stills of 2026-12-23
+   registered only 10). The cells below only draw the ring and measure the progress; they never block a frame.
+   The head stays still and the PHONE moves (selfie too): the room then moves with the head in every frame, which
+   is what the reconstruction needs; a head that turned instead is flagged per frame (sensors) and masked. */
+const RING_N = 12, R_IN = 9, R_MID = 24, SIDE_AZ = 46, SPACING = 7, MAX_SHOTS = 90, CLOSE_SIZE = 1.3;
+const STALL_MS = 7000, SETTLE_MS = 3200;
+function buildStations() {     // the cells (the name stays: the rest of the page reads S.stations)
+  const st = [], add = o => st.push(Object.assign({ id: st.length, done: false, close: false, n: 0 }, o));
+  add({ band: 'ring', ring: 0, k: 0, az: 0, el: 0 });
+  for (const ring of [1, 2]) for (let k = 0; k < RING_N; k++) {
+    const th = k * 360 / RING_N * DEG, r = ring === 1 ? 17 : 35;
+    add({ band: 'ring', ring, k, az: Math.round(r * Math.cos(th)), el: Math.round(r * Math.sin(th)) });
+  }
+  for (const sg of [1, -1]) for (const a of [54, 66, 79]) add({ band: 'side', az: sg * a, el: 0 });
+  for (const sg of [1, -1]) for (const e of [1, -1]) for (const a of [55, 72]) add({ band: 'wide', az: sg * a, el: e * 32 });
+  add({ band: 'eyes', close: true, az: 0, el: 0 });
+  // behind the head and over the crown: no face is visible there, the phone's own motion sensors place it (Motion)
+  for (const az of [-110, -140, 180, 140, 110]) add({ band: 'back', az, el: 5 });
+  add({ band: 'crown', az: 180, el: 85 });
   return st;
 }
 const wrapDeg = a => ((a % 360) + 540) % 360 - 180;
 const isBack = st => st && (st.band === 'back' || st.band === 'crown');
-const TOL = 11, MIN_SHOTS = 24, CLOSE_SIZE = 1.3;
-/* A sweep, not a target (founder 2026-12-22: «a point I could not reach — stressful, I could not continue»).
-   The reconstruction needs the head COVERED from every side, not exact angles, so in the current step a point is
-   taken anywhere within SWEEP of it (and closer to it than to any other point + SLACK: the shots stay spread),
-   never within SEP of a shot already taken; a later pose much nearer a taken point replaces its shot quietly. */
-const SWEEP = { circle: 14, orbit: 17, high: 17, low: 17 }, SEP = 8, SLACK = 6, AUTO_NEXT_MS = 4500;
-// with the selfie camera the head turns AND tilts while the eyes stay on the screen: the far combined angles are
-// not asked for (they are still taken if met on the way)
-const hardSelfie = st => ((st.band === 'up' || st.band === 'down') && Math.abs(st.az) >= 60) || (st.band === 'chin' && Math.abs(st.az) >= 50);
-const minShots = () => S.front ? 20 : MIN_SHOTS;
-// «لقطة واحدة / لقطتان / ٥ لقطات / ١٢ لقطة» (the counted noun agrees with its number)
+// the face cell a view falls in (never the eyes / back cells)
+function cellOf(p) {
+  if (!p) return null;
+  const S_ = S.stations, A = Math.abs(p.az), r = Math.hypot(p.az, p.el), sg = Math.sign(p.az) || 1;
+  if (A >= SIDE_AZ && Math.abs(p.el) < 20) { const a = A < 60 ? 54 : A < 72 ? 66 : 79; return S_.find(c => c.band === 'side' && c.az === sg * a); }
+  if (A >= SIDE_AZ) { const a = A < 63 ? 55 : 72, e = Math.sign(p.el) * 32; return S_.find(c => c.band === 'wide' && c.az === sg * a && c.el === e); }
+  if (r < R_IN) return S_[0];
+  const k = ((Math.round(Math.atan2(p.el, p.az) / DEG / (360 / RING_N)) % RING_N) + RING_N) % RING_N;
+  return S_.find(c => c.band === 'ring' && c.ring === (r < R_MID ? 1 : 2) && c.k === k);
+}
 const shotsAr = n => n <= 1 ? 'لقطة واحدة' : n === 2 ? 'لقطتان' : n <= 10 ? `${ar(n)} لقطات` : `${ar(n)} لقطة`;
 
 /* ---------------- the guided steps ----------------
-   The 32 stations are visited in a fixed choreography instead of «the nearest one»:
-   0 prep (no shot) → 1 face circle (phone still, the patient draws a circle with his nose — the front 9)
-   → 2 round the head at eye level (doctor's right to the ear, then left) → 3 behind the head (left ear → round
-   the back → right ear) and over the crown, placed by the phone's motion sensors → 4 from above (left → right)
-   → 5 from below + under the chin (right → left) → 6 the eyes, close. Each step ends where the next begins. */
+   0 prep (no shot) → 1 a circle round the face (the ring: inner, then a wider one) → 2 the sides, ear to ear (and,
+   met on the way, a little above and below them) → 3 behind the head and over the crown (optional, sensors)
+   → 4 the eyes, close. A step ends by itself: when its ring is full, or a moment after it stops filling. */
 function buildSteps(st) {
-  const f = (band, az) => st.find(s => s.band === band && s.az === az);
+  const by = b => st.filter(x => x.band === b);
   return [
-    { k: 'prep', name: 'التحضير', order: [], min: 0, secs: 5 },
-    { k: 'circle', name: 'دائرة الوجه', mover: 'patient', secs: 15, min: 8,
-      order: [f('mid', 0), f('up', 0), f('up', 20), f('mid', 20), f('down', 20), f('down', 0), f('down', -20), f('mid', -20), f('up', -20)] },
-    { k: 'orbit', name: 'حول الرأس', mover: 'phone', band: [-12, 12], secs: 20, min: 4,
-      order: [f('mid', 40), f('mid', 60), f('mid', 80), f('mid', -40), f('mid', -60), f('mid', -80)] },
-    { k: 'back', name: 'الخلف والقمّة', mover: 'phone', secs: 20, min: 4, sensor: true, optional: true,
-      order: [f('back', -110), f('back', -140), f('back', 180), f('back', 140), f('back', 110), f('crown', 180)] },
-    { k: 'high', name: 'من الأعلى', mover: 'phone', band: [13, 52], secs: 18, min: 5,
-      order: [f('up', -60), f('up', -40), f('top', -40), f('top', 0), f('top', 40), f('up', 40), f('up', 60)] },
-    { k: 'low', name: 'من الأسفل', mover: 'phone', band: [-52, -13], secs: 22, min: 6,
-      order: [f('down', 60), f('down', 40), f('chin', 50), f('chin', 25), f('chin', 0), f('chin', -25), f('chin', -50), f('down', -40), f('down', -60)] },
-    { k: 'eyes', name: 'العينان عن قرب', mover: 'phone', secs: 6, min: 1, order: [st.find(s => s.close)] },
+    { k: 'prep', name: 'التحضير', order: [], bonus: [], secs: 5 },
+    { k: 'circle', name: 'دائرة حول الوجه', secs: 25, order: by('ring'), bonus: [] },
+    { k: 'orbit', name: 'الجانبان', secs: 18, order: by('side'), bonus: by('wide') },
+    { k: 'back', name: 'الخلف والقمّة', secs: 20, sensor: true, optional: true, order: [...by('back'), ...by('crown')], bonus: [] },
+    { k: 'eyes', name: 'العينان عن قرب', secs: 6, order: by('eyes'), bonus: [] },
   ];
 }
 const stepNow = () => S.steps && S.steps[S.si];
 const stepDone = s => s.order.filter(x => x.done).length;
-// the next station of the step: the first unfilled one AFTER the last shot along the path (no going back),
-// then whatever the doctor skipped past
+// the empty cell the HUD may point at after a pause (the back step keeps its path order)
 function stepTarget(s) {
   if (!s || !s.order.length) return null;
-  let last = -1; s.order.forEach((x, i) => { if (x.done) last = i; });
-  for (let i = last + 1; i < s.order.length; i++) if (!s.order[i].done) return s.order[i];
+  if (s.k === 'back') { let last = -1; s.order.forEach((x, i) => { if (x.done) last = i; }); for (let i = last + 1; i < s.order.length; i++) if (!s.order[i].done) return s.order[i]; }
   return s.order.find(x => !x.done) || null;
 }
-function stepCanSkip(s) {
-  if (!s || s.k === 'prep' || stepDone(s) < s.min) return false;
-  if (s.k === 'low') return s.order.filter(x => x.band === 'chin' && x.done).length >= 2;
-  return true;
-}
-// a step left below its minimum (the catch-up round at the end goes back to these only)
-const stepShort = s => !!s && s.k !== 'prep' && !s.optional && s.order.length > 0 && !stepCanSkip(s);
-// the camera decides the path: the selfie path leaves out the far combined angles (a point already taken stays)
-function applyMode() {
-  for (const s of S.steps || []) {
-    if (!s.full) { s.full = s.order; s.min0 = s.min; }
-    s.order = S.front ? s.full.filter(x => !hardSelfie(x) || x.done) : s.full;
-    s.min = Math.min(s.min0, S.front && (s.k === 'high' || s.k === 'low') ? 4 : s.min0, s.order.length);
-  }
+// how a step is going: 'full' (every cell), 'settled' (enough, and it stopped filling), 'stalled' (it stopped filling
+// for a long time — move on anyway, never a dead end), or '' (keep going)
+function stepState(s, quiet) {
+  if (!s || s.k === 'prep') return '';
+  const n = stepDone(s), N = s.order.length, b = s.bonus.filter(x => x.done).length;
+  if (n === N && b === s.bonus.length) return 'full';
+  if (s.k === 'eyes') return '';
+  if (n === N && quiet >= SETTLE_MS) return 'settled';
+  if (n >= N * .8 && quiet >= SETTLE_MS && s.k !== 'back') return 'settled';     // behind the head the crown is its own move
+  if (n > 0 && quiet >= STALL_MS) return 'stalled';
+  return '';
 }
 
 /* The phone's motion sensors: where the camera looks (compass heading, and how far it tilts down). Behind the head
@@ -721,9 +726,6 @@ function sensorPose(f) {
   if (!S.anchor) return null;
   return { az: wrapDeg(S.anchor.az + Motion.sign * wrapDeg(Motion.h - S.anchor.h)), el: S.anchor.el + (Motion.pd - S.anchor.pd) };
 }
-// where the NOSE points on the screen for a pose (the patient-moves step draws this, not the phone's place):
-// back camera = the patient faces the phone, unmirrored, so his own right is the screen's left.
-function noseDir(az, el) { const d = dirOf(az, el); return S.front ? d : { x: -d.x, y: -d.y }; }
 
 // the words of each step — the doctor's line, and what he says to the patient (selfie: the person himself)
 const STEP_TXT = {
@@ -731,20 +733,20 @@ const STEP_TXT = {
     who: 'تحضير', title: 'قبل أن نبدأ',
     doc: 'اجلس المريض أمام إضاءة هادئة متساوية، على بعد ذراع منك.',
     pat: 'المريض: الشعر بعيد عن الجبهة والأذنين، بلا نظارة، والفم مغلق.',
-    self: 'ننصح بالكاميرا الخلفية ومساعدة شخص آخر: التصوير أسهل والنموذج أدق. وإن صوّرت وحدك: اجلس أمام إضاءة هادئة، أبعد الشعر عن جبهتك، انزع النظارة، والفم مغلق.',
+    self: 'ننصح بالكاميرا الخلفية ومساعدة شخص آخر: التصوير أسهل والنموذج أدق. وإن صوّرت وحدك: اجلس أمام إضاءة هادئة، أبعد الشعر عن جبهتك، انزع النظارة، والفم مغلق. رأسك ثابت طوال المسح، والهاتف هو الذي يتحرّك.',
     say: 'نبدأ بالتحضير. اجلس المريض أمام إضاءة هادئة، وأبعد الشعر عن الجبهة.' },
   circle: {
-    who: 'الهاتف ثابت · المريض يتحرّك', title: 'دائرة الوجه',
-    doc: 'ثبّت الهاتف أمام الوجه على مستوى العينين ولا تحرّكه.',
-    pat: 'المريض يرسم دائرة بطيئة بطرف أنفه، والعينان مفتوحتان.',
-    self: 'ثبّت الهاتف أمامك، وارسم دائرة بطيئة بأنفك حتى تمتلئ الحلقة.',
-    say: 'دائرة الوجه. ثبّت الهاتف، واطلب من المريض أن يرسم دائرة بطيئة بأنفه.' },
+    who: 'المريض ثابت · الهاتف يتحرّك', title: 'دائرة حول الوجه',
+    doc: 'حرّك الهاتف ببطء في دائرة صغيرة حول وجه المريض، ثم في دائرة أوسع، حتى تمتلئ الحلقة.',
+    pat: 'المريض ثابت، وينظر إلى الهاتف.',
+    self: 'رأسك ثابت. حرّك الهاتف ببطء في دائرة حول وجهك وعيناك على الشاشة، ثم في دائرة أوسع، حتى تمتلئ الحلقة.',
+    say: '' },
   orbit: {
-    who: 'المريض ثابت · الهاتف يتحرّك', title: 'حول الرأس',
-    doc: 'على مستوى العينين: دُر بالهاتف ببطء إلى يمينك حتى الأذن، ثم عُد إلى يسارك حتى الأذن الأخرى.',
-    pat: 'المريض ينظر أمامه، ولا يتبع الهاتف بعينيه.',
-    self: 'أدر رأسك ببطء إلى اليمين حتى الأذن، ثم إلى اليسار. أكمل وإن لم ترَ الشاشة، الصوت يرشدك.',
-    say: 'حول الرأس. المريض ينظر أمامه، وأنت تدور بالهاتف إلى يمينك ببطء حتى الأذن.' },
+    who: 'المريض ثابت · الهاتف يتحرّك', title: 'الجانبان',
+    doc: 'على مستوى العينين: دُر بالهاتف ببطء من أذن إلى الأذن الأخرى. يمتلئ الشريط حيثما مررت.',
+    pat: 'المريض ينظر أمامه، ولا يلتفت.',
+    self: 'رأسك ثابت. مرّر الهاتف ببطء إلى يمينك حتى تقترب من الأذن، ثم إلى يسارك. تكفي الزاوية التي تصل إليها، ونغمة قصيرة تخبرك بكل جزء يمتلئ.',
+    say: '' },
   back: {
     who: 'المريض ثابت · الهاتف يدور خلفه', title: 'الخلف والقمّة',
     doc: 'امشِ خلف المريض ببطء، والهاتف قائم بمستوى رأسه وشاشته نحوك، من أذن إلى أذن. ثم ارفعه فوق رأسه مسطّحًا، الشاشة إلى الأعلى.',
@@ -805,7 +807,7 @@ function loadIlloHead(g) {
 // and how the phone is turned: 'up' = upright, screen to the doctor; 'flat' = lying flat over the crown, screen up
 const ILLO = {
   prep:   { cam: [42, 14, 96], keys: [[0, 4, 1]], label: 'ثابت أمام الوجه' },
-  circle: { cam: [48, 16, 96], keys: [[0, 2, 1]], head: true, label: 'الهاتف ثابت' },
+  circle: { cam: [40, 14, 104], keys: [[0, 26, 1], [19, 19, 1], [27, 2, 1], [19, -17, 1], [0, -24, 1], [-19, -17, 1], [-27, 2, 1], [-19, 19, 1]] },
   orbit:  { cam: [0, 62, 112], keys: [[0, 0, 1], [45, 0, 1], [85, 0, 1], [45, 0, 1], [0, 0, 1], [-45, 0, 1], [-85, 0, 1], [-45, 0, 1]], sides: true },
   back:   { cam: [180, 52, 116], keys: [[-90, 2, 1], [-135, 2, 1], [180, 2, 1], [135, 2, 1], [90, 2, 1], [90, 40, 1], [180, 82, .9, 'flat'], [180, 82, .9, 'flat']], back: true },
   high:   { cam: [62, 10, 112], keys: [[-60, 30, 1], [0, 34, 1], [60, 30, 1], [0, 34, 1]], sides: true },
@@ -876,7 +878,7 @@ const Illo3D = {
     // labels laid over the canvas
     const lab = (txt, cls) => { const s = document.createElement('span'); s.className = 'ill3d-lab ' + (cls || ''); s.textContent = txt; host.appendChild(s); return s; };
     const labs = spec.back ? [] : [{ el: lab('الوجه', 'face'), at: () => head.localToWorld(new THREE.Vector3(0, -6, 16)) }];
-    if (spec.sides) { labs.push({ el: lab('يمينك'), at: () => P(95, spec.keys[0][1], 1.12) }, { el: lab('يسارك'), at: () => P(-95, spec.keys[0][1], 1.12) }); }
+    if (spec.sides) { const R = S.front ? -95 : 95; labs.push({ el: lab('يمينك'), at: () => P(R, spec.keys[0][1], 1.12) }, { el: lab('يسارك'), at: () => P(-R, spec.keys[0][1], 1.12) }); }   // selfie: the person's own right
     if (spec.back) labs.push({ el: lab('خلف الرأس'), at: () => P(180, -12, 1.05) });
     if (spec.label) labs.push({ el: lab(spec.label, 'phone'), at: () => phone.position.clone().add(new THREE.Vector3(0, -12, 0)) });
     const v = new THREE.Vector3(), t0 = performance.now(), period = spec.keys.length * 1.25;
@@ -913,6 +915,8 @@ function lerpKey(a, b, t) {
 // person scanning himself (front camera) = «<key>_s». A key with no «_s» clip is the same for both (light, «ممتاز»).
 // said the same way to the doctor and to the person scanning himself
 const VOICE_SHARED = new Set(['c_dark', 'c_slower', 'c_step_done', 'c_all_done', 'c_raise', 'c_lower']);
+// recorded for the old steps (2026-12-23: the head stays still and the phone moves; no points): silent until re-recorded
+const VOICE_STALE = new Set(['v_circle', 'v_circle_s', 'v_orbit', 'v_orbit_s', 'c_circle', 'c_circle_s', 'c_right_s', 'c_left_s', 'c_chin_up_s', 'c_chin_down_s']);
 const VOICE_RULES = [
   [/^المريض يحرّك أنفه|^حرّك أنفك/, 'c_circle'],
   [/يمينك|إلى اليمين$/, 'c_right'], [/يسارك|إلى اليسار$/, 'c_left'],
@@ -945,7 +949,7 @@ const Voice = {
   },
   say(t, force) {
     const k = this.keyFor(t);
-    if (!this.on || !k || !this.have || !this.have.has(k)) return;
+    if (!this.on || !k || !this.have || !this.have.has(k) || VOICE_STALE.has(k)) return;
     const now = performance.now();
     if (!force && (now - this.lastT < 2600 || (k === this.last && now - this.lastT < 9000))) return;
     try { if (this.audio) this.audio.pause(); this.audio = new Audio(`vendor/voice/${k}.m4a`); this.audio.play().catch(() => {}); this.last = k; this.lastT = now; } catch (e) {}
@@ -960,22 +964,17 @@ function setVoice(on) {
   document.querySelectorAll('.vhint').forEach(h => h.remove());
 }
 $('#camVoice').onclick = () => { setVoice(!Voice.on); toast(Voice.on ? 'الإرشاد الصوتي مفعّل' : 'الإرشاد الصوتي مكتوم'); };
+// behind the head (sensor poses): how far a pose is from a back / crown cell
 function stationDist(s, p) {
   let daz = wrapDeg(p.az - s.az), del = p.el - s.el;
-  if (s.band === 'mid' && Math.abs(s.az) >= 80 && Math.sign(p.az) === Math.sign(s.az) && Math.abs(p.az) >= 66) daz = 0;   // tracker saturates near profile
-  if (s.band === 'chin' && p.el <= -28) del = 0;                                                         // ...and looking up from under the chin
-  if (s.band === 'top' && p.el >= 31) del = 0;
   if (s.band === 'crown' && s.el >= 80) { if (p.el >= 72) return 0; daz = 0; }                          // straight over the crown: any side
-  // a head turned 50°+ away: the tracker's height reading is its weakest (the stuck «from below, 60°» point of
-  // 2026-12-22), so the height counts for less there
-  if ((s.band === 'mid' || s.band === 'up' || s.band === 'down') && Math.abs(s.az) >= 50) del *= .65;
   return Math.hypot(daz * .9, del);
 }
 // how far apart two real shots are (no station rules: the plain angle)
 const poseGap = (a, b) => Math.hypot(wrapDeg(a.az - b.az) * .9, a.el - b.el);
 const faceShot = sh => sh && sh.pose && !sh.close && !sh.back;
 // no shot already taken (but [exceptId]'s own) within SEP of this pose: every new shot adds a new view
-const shotClear = (pose, exceptId) => S.shots.every(sh => !faceShot(sh) || sh.station === exceptId || poseGap(sh.pose, pose) >= SEP);
+const shotClear = (pose, exceptId) => S.shots.every(sh => !faceShot(sh) || sh.station === exceptId || poseGap(sh.pose, pose) >= SPACING);
 const shotOf = st => S.shots.find(sh => sh.station === st.id);
 
 /* ---------------- HUD geometry ---------------- */
@@ -1030,88 +1029,55 @@ function drawHud(f, ev, now) {
   if (s.k === 'back') drawRadar(s, ev, now);
   else if (s.k === 'circle') drawCircleRing(f, s, ev, now);
   else if (s.k === 'eyes') drawEyesFrame(f, ev, now);
-  else { drawDial(f, s, ev, now); drawLevel(f, s, ev, now); drawMap(f, s, now); }
+  else { drawSides(f, s, ev, now); drawMap(f, s, now); }
 }
 
 const pulse = (now, a = 1) => .5 + .5 * Math.sin(now / 170 * a);
 
-// step 1 — a Face-ID-like ring: 8 segments where the NOSE must point, the centre = straight ahead
+// where the PHONE is round the face on the screen (both cameras: the phone moves, the head stays): the bead
+// follows the hand. Back camera: right = the doctor's right; selfie: the person's own right.
+function phoneDir(az, el) { const x = Math.sin(az * DEG) * Math.cos(el * DEG); return { x: S.front ? -x : x, y: -Math.sin(el * DEG) }; }
+const ringPt = (az, el, R) => { const d = phoneDir(az, el), m = Math.hypot(d.x, d.y), k = clamp(m / Math.sin(46 * DEG), 0, 1.08), a = Math.atan2(d.y, d.x); return [G.cx + Math.cos(a) * R * k, G.cy + Math.sin(a) * R * k, a]; };
+
+// step 1 — the Face-ID ring: an inner and an outer ring of segments that fill where the phone has been
 function drawCircleRing(f, s, ev, now) {
-  const { cx, cy, r } = G, c = hctx, R = r + 17, t = ev.target;
+  const { cx, cy, r } = G, c = hctx, RI = r + 14, RO = r + 30, hint = ev.hintCell;
   c.lineCap = 'round';
-  for (const st of s.order.slice(1)) {
-    const d = noseDir(st.az, st.el), a = Math.atan2(d.y, d.x), next = st === t;
-    c.strokeStyle = st.done ? COLORS.ok : next ? COLORS.teal : 'rgba(255,255,255,.2)';
-    c.lineWidth = st.done ? 9 : next ? 8 + 3 * pulse(now) : 7;
-    c.shadowColor = next ? COLORS.teal : 'transparent'; c.shadowBlur = next ? 14 : 0;
-    c.beginPath(); c.arc(cx, cy, R, a - 17 * DEG, a + 17 * DEG); c.stroke();
+  for (const st of s.order) {
+    if (st.ring === 0) continue;
+    const d = phoneDir(st.az, st.el), a = Math.atan2(d.y, d.x), R = st.ring === 1 ? RI : RO, h = st === hint;
+    c.strokeStyle = st.done ? COLORS.ok : h ? COLORS.teal : 'rgba(255,255,255,.18)';
+    c.lineWidth = st.done ? 10 : h ? 8 + 3 * pulse(now) : 7;
+    c.shadowColor = h ? COLORS.teal : 'transparent'; c.shadowBlur = h ? 14 : 0;
+    c.beginPath(); c.arc(cx, cy, R, a - 13 * DEG, a + 13 * DEG); c.stroke();
   }
   c.shadowBlur = 0;
-  // where the nose points now: a bright bead on the ring with a short trail
   if (f && f.pose) {
-    const d = noseDir(f.pose.az, f.pose.el), m = Math.hypot(d.x, d.y);
-    const k = clamp(m / .34, 0, 1), a = Math.atan2(d.y, d.x);
-    const px = cx + Math.cos(a) * R * k, py = cy + Math.sin(a) * R * k;
-    S.trail = (S.trail || []).concat([[px, py]]).slice(-14);
+    const [px, py] = ringPt(f.pose.az, f.pose.el, RO);
+    S.trail = (S.trail || []).concat([[px, py]]).slice(-16);
     c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,.35)'; c.beginPath(); S.trail.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke();
     c.fillStyle = '#fff'; c.shadowColor = '#fff'; c.shadowBlur = 12; c.beginPath(); c.arc(px, py, 6, 0, Math.PI * 2); c.fill(); c.shadowBlur = 0;
   }
 }
 
-// steps 2–4 — the dial under the face: left ↔ right around the head; a second lane for the far heights
-const dialAng = az => Math.PI / 2 - clamp(az, -90, 90) / 90 * (Math.PI / 2) * .92;
-const laneOf = st => (st.band === 'top' || st.band === 'chin') ? 1 : 0;
-function drawDial(f, s, ev, now) {
-  const { cx, cy, r } = G, c = hctx, R0 = r + 18, t = ev.target;
-  const lanes = s.order.some(x => laneOf(x)) ? 2 : 1;
+// step 2 — the sides: a bar under the face from ear to ear (segments fill), the far heights as a second lane
+const dialAng = az => Math.PI / 2 - clamp(S.front ? -az : az, -90, 90) / 90 * (Math.PI / 2) * .92;
+function drawSides(f, s, ev, now) {
+  const { cx, cy, r } = G, c = hctx, R0 = r + 18, hint = ev.hintCell;
   c.lineCap = 'round';
-  for (let L = 0; L < lanes; L++) { c.strokeStyle = 'rgba(255,255,255,.13)'; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R0 + L * 13, dialAng(90), dialAng(-90)); c.stroke(); }
-  for (const st of s.order) {
-    const a = dialAng(st.az), R = R0 + laneOf(st) * 13, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R, next = st === t;
-    c.fillStyle = st.done ? COLORS.ok : next ? COLORS.teal : 'rgba(255,255,255,.45)';
-    c.beginPath(); c.arc(x, y, next ? 6 + 2 * pulse(now) : st.done ? 5.5 : 4, 0, Math.PI * 2); c.fill();
-    if (next) { c.strokeStyle = COLORS.teal; c.lineWidth = 2; c.globalAlpha = .55; c.beginPath(); c.arc(x, y, 12 + 4 * pulse(now), 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1; }
+  for (const L of [0, 1]) { c.strokeStyle = 'rgba(255,255,255,.12)'; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R0 + L * 14, dialAng(90), dialAng(-90)); c.stroke(); }
+  // the front, already covered by the ring
+  c.strokeStyle = 'rgba(61,220,151,.55)'; c.lineWidth = 8; c.beginPath(); c.arc(cx, cy, R0, Math.min(dialAng(44), dialAng(-44)), Math.max(dialAng(44), dialAng(-44))); c.stroke();
+  for (const st of [...s.order, ...s.bonus]) {
+    const a = dialAng(st.az), L = st.band === 'wide' ? 1 : 0, R = R0 + L * 14, h = st === hint, w = st.band === 'wide' ? 5 : 6.5;
+    c.strokeStyle = st.done ? COLORS.ok : h ? COLORS.teal : 'rgba(255,255,255,.3)'; c.lineWidth = st.done ? 9 : h ? 8 + 3 * pulse(now) : 7;
+    c.beginPath(); c.arc(cx, cy, R, a - w * DEG, a + w * DEG); c.stroke();
   }
   if (!f || !f.pose) return;
-  // the phone (selfie: the nose) on the dial, and marching chevrons toward the next station
-  const az = clamp(f.pose.az, -90, 90), lane = clamp((Math.abs(f.pose.el) - 22) / 16, 0, 1) * (lanes - 1);
-  const a = dialAng(az), R = R0 + lane * 13, px = cx + Math.cos(a) * R, py = cy + Math.sin(a) * R;
-  if (t && !t.close) {
-    const at = dialAng(t.az), dir = Math.sign(at - a);
-    if (Math.abs(at - a) > 6 * DEG) {
-      const span = at - a;
-      for (let i = 0; i < 3; i++) {
-        const u = ((now / 700 + i / 3) % 1), ang = a + span * (.15 + .7 * u), rr = R0 + lane * 13;
-        const x = cx + Math.cos(ang) * rr, y = cy + Math.sin(ang) * rr;
-        c.save(); c.translate(x, y); c.rotate(ang + (dir > 0 ? Math.PI / 2 : -Math.PI / 2));
-        c.globalAlpha = Math.sin(u * Math.PI) * .9; c.strokeStyle = COLORS.teal; c.lineWidth = 2.6;
-        c.beginPath(); c.moveTo(-5, -3); c.lineTo(0, 3); c.lineTo(5, -3); c.stroke(); c.restore();
-      }
-      c.globalAlpha = 1;
-    }
-  }
+  const a = dialAng(f.pose.az), px = cx + Math.cos(a) * R0, py = cy + Math.sin(a) * R0;
   c.save(); c.translate(px, py); c.rotate(a - Math.PI / 2);
   c.fillStyle = '#0E2B2D'; c.strokeStyle = '#fff'; c.lineWidth = 2; c.shadowColor = '#fff'; c.shadowBlur = 10;
   c.beginPath(); c.roundRect ? c.roundRect(-7, -11, 14, 22, 3) : c.rect(-7, -11, 14, 22); c.fill(); c.stroke(); c.restore(); c.shadowBlur = 0;
-}
-
-// the height gauge beside the face: the band the step needs and where the phone is now
-function drawLevel(f, s, ev, now) {
-  const { W, cx, cy, r } = G, c = hctx;
-  const x = Math.min(W - 16, cx + r + 46), h = r * .9, flip = S.front ? -1 : 1;   // selfie: the nose's height, not the phone's
-  const yOf = el => cy - clamp(el * flip, -55, 55) / 55 * h;
-  c.lineCap = 'round'; c.strokeStyle = 'rgba(255,255,255,.16)'; c.lineWidth = 6; c.beginPath(); c.moveTo(x, cy - h); c.lineTo(x, cy + h); c.stroke();
-  const t = ev.target, band = t ? [t.el - 9, t.el + 9] : s.band;
-  const y1 = yOf(band[1]), y0 = yOf(band[0]);
-  c.strokeStyle = 'rgba(42,208,210,.55)'; c.lineWidth = 10; c.beginPath(); c.moveTo(x, Math.min(y0, y1)); c.lineTo(x, Math.max(y0, y1)); c.stroke();
-  c.fillStyle = 'rgba(225,240,240,.7)'; c.font = '600 10.5px ' + getComputedStyle(document.body).fontFamily; c.textAlign = 'center';
-  c.fillText(S.front ? 'الأنف' : 'الهاتف', x, cy - h - 10);
-  if (!f || !f.pose) return;
-  const inBand = t && f.pose.el >= band[0] && f.pose.el <= band[1];
-  const y = yOf(f.pose.el);
-  c.fillStyle = inBand ? COLORS.ok : '#fff'; c.shadowColor = c.fillStyle; c.shadowBlur = 10;
-  c.beginPath(); c.moveTo(x - 9, y); c.lineTo(x - 18, y - 6); c.lineTo(x - 18, y + 6); c.closePath(); c.fill(); c.shadowBlur = 0;
-  if (!inBand && t) { const up = yOf(t.el) < y; c.fillStyle = COLORS.teal; c.globalAlpha = .4 + .6 * pulse(now); const ay = y + (up ? -16 : 16); c.beginPath(); c.moveTo(x, ay + (up ? -6 : 6)); c.lineTo(x - 6, ay); c.lineTo(x + 6, ay); c.closePath(); c.fill(); c.globalAlpha = 1; }
 }
 
 // a small map in the corner: from above for the round, from the side for above / below
@@ -1166,66 +1132,36 @@ function drawEyesFrame(f, ev, now) {
 }
 
 /* ---------------- frame evaluation ---------------- */
-// a station the pose is inside right now (any step's: an extra angle is never wasted)
-// → { st, d, upgrade } or null. The current step's points are a sweep (SWEEP / SLACK / SEP above); another step's
-// point is still taken when met squarely (TOL). An unfilled point always wins over a quiet upgrade.
-function matchStation(pose, sizeRel, q) {
-  const s = stepNow(), mine = new Set((s && s.order) || []), R = (s && SWEEP[s.k]) || TOL;
-  const face = S.stations.filter(x => !x.close && !isBack(x));
-  const nearestOther = st => face.reduce((m, o) => o === st ? m : Math.min(m, stationDist(o, pose)), 1e9);
-  let best = null, bd = 1e9, up = null, ud = 1e9;
-  for (const st of S.stations) {
-    if (isBack(st)) continue;
-    const d = stationDist(st, pose);
-    if (st.close) { if (!st.done && Math.abs(pose.az) < 13 && Math.abs(pose.el) < 13 && sizeRel >= CLOSE_SIZE && d < bd) { best = st; bd = d; } continue; }
-    if (sizeRel < .6 || sizeRel > 1.16 || d > (mine.has(st) ? R : TOL)) continue;
-    if (mine.has(st) && d > nearestOther(st) + SLACK) continue;                 // nearer another point: that one's view
-    if (!st.done) { if (d < bd && shotClear(pose)) { best = st; bd = d; } continue; }
-    if (!mine.has(st)) continue;
-    const sh = shotOf(st);                                                       // taken loosely: a much nearer pose replaces it
-    if (sh && sh.blob && sh.d > 6 && d < sh.d - 4 && d < ud && (q?.score ?? 1) >= (sh.score ?? 0) * .9 && shotClear(pose, st.id)) { up = st; ud = d; }
-  }
-  if (best) return { st: best, d: bd, upgrade: false };
-  return up ? { st: up, d: ud, upgrade: true } : null;
+// the empty cell nearest to where the phone is now (what the HUD lights after a pause; never a requirement)
+function nearestEmpty(s, pose) {
+  if (!s || !pose) return null;
+  let best = null, bd = 1e9;
+  for (const st of [...s.order, ...(s.bonus || [])]) { if (st.done) continue; const d = Math.hypot(wrapDeg(st.az - pose.az), st.el - pose.el); if (d < bd) { bd = d; best = st; } }
+  return best;
 }
-
-// ONE line that says what to do now, in the words of the step
-function stepGuide(s, t, pose, sizeRel) {
-  if (!s || !t) return '';
+// ONE line: the motion of the step; after a pause, which way the empty part of the ring lies (screen words)
+function coverageGuide(s, pose, quiet) {
+  if (!s) return '';
   if (s.k === 'circle') {
-    const a = noseDir(t.az, t.el), b = noseDir(pose.az, pose.el), dx = a.x - b.x, dy = a.y - b.y, w = [];
-    if (S.front) {
-      if (Math.abs(dy) > .1) w.push(dy < 0 ? 'إلى الأعلى' : 'إلى الأسفل');
-      if (Math.abs(dx) > .1) w.push(dx > 0 ? 'إلى اليمين' : 'إلى اليسار');
-      return w.length ? 'حرّك أنفك ببطء ' + w.join(' و') + ' نحو النقطة المضيئة' : 'ثبات…';
-    }
-    // the doctor relays it: the patient's own right is on the screen's left
-    if (Math.abs(dy) > .1) w.push(dy < 0 ? 'للأعلى' : 'للأسفل');
-    if (Math.abs(dx) > .1) w.push(dx < 0 ? 'إلى يمينه' : 'إلى يساره');
-    return w.length ? 'المريض يحرّك أنفه ببطء ' + w.join(' و') : 'ثبات…';
+    const inner = s.order.filter(x => x.ring === 1 && x.done).length;
+    const base = S.front ? (inner >= 10 ? 'والآن دائرة أوسع قليلًا حول وجهك' : 'رأسك ثابت، والهاتف يرسم دائرة بطيئة حول وجهك')
+                         : (inner >= 10 ? 'والآن دائرة أوسع قليلًا حول الوجه' : 'حرّك الهاتف ببطء في دائرة حول الوجه');
+    if (quiet < 1500 || !pose) return base;
+    const t = nearestEmpty(s, pose); if (!t) return base;
+    const a = phoneDir(t.az, t.el), b = phoneDir(pose.az, pose.el), dx = a.x - b.x, dy = a.y - b.y, w = [];
+    if (Math.abs(dy) > .12) w.push(dy < 0 ? 'الأعلى' : 'الأسفل');
+    if (Math.abs(dx) > .12) w.push(dx > 0 ? 'اليمين' : 'اليسار');
+    return w.length ? 'تابع بالهاتف نحو الجزء الفارغ: ' + w.join(' و') : base;
   }
-  if (t.close) {
-    if (Math.abs(pose.az) > 13 || Math.abs(pose.el) > 13) return S.front ? 'انظر مباشرة إلى العدسة' : 'قابِل الوجه مباشرة';
-    return sizeRel < CLOSE_SIZE ? (S.front ? 'قرّب الهاتف حتى يملأ وجهك الإطار' : 'اقترب حتى يملأ الوجه الإطار') : 'ثبّت… لقطة العينين';
+  if (s.k === 'orbit') {
+    const base = S.front ? 'رأسك ثابت، ومرّر الهاتف ببطء من جانب إلى آخر' : 'دُر بالهاتف ببطء من أذن إلى الأذن الأخرى';
+    if (quiet < 1500 || !pose) return base;
+    const t = nearestEmpty(s, pose); if (!t) return base;
+    const toRight = Math.cos(dialAng(t.az)) > Math.cos(dialAng(pose.az));
+    if (t.band === 'wide' && Math.abs(wrapDeg(t.az - pose.az)) < 14) return t.el > 0 ? 'ارفع الهاتف قليلًا وأعد المرور' : 'أنزل الهاتف قليلًا وأعد المرور';
+    return 'تابع بالهاتف إلى ' + (toRight ? 'يمينك' : 'يسارك');
   }
-  const dEl = t.el - pose.el, dAz = t.az - pose.az;
-  // ONE instruction: the larger of the two misses (weighted as the matcher weighs them), never both at once
-  const wide = (t.band === 'mid' || t.band === 'up' || t.band === 'down') && Math.abs(t.az) >= 50;
-  const eEl = t.el <= -35 ? (pose.el <= -28 ? 0 : dEl) : t.el >= 38 ? (pose.el >= 31 ? 0 : dEl) : dEl * (wide ? .65 : 1);
-  const eAz = Math.abs(t.az) >= 80 && Math.sign(pose.az) === Math.sign(t.az) && Math.abs(pose.az) >= 66 ? 0 : dAz * .9;
-  const elOk = Math.abs(eEl) <= 7 || Math.abs(eEl) < Math.abs(eAz);
-  if (!elOk) {
-    if (S.front) return dEl > 0 ? 'اخفض ذقنك قليلًا' : 'ارفع ذقنك قليلًا';
-    if (dEl > 0) return t.el >= 30 ? 'ارفع الهاتف فوق الرأس ووجّهه نحو الوجه' : 'ارفع الهاتف قليلًا';
-    return t.el <= -30 ? 'أنزل الهاتف تحت الذقن ووجّهه إلى الأعلى' : 'أنزل الهاتف قليلًا';
-  }
-  const azOk = Math.abs(eAz) <= 7;
-  if (!azOk) {
-    if (S.front) return 'أدر رأسك ببطء إلى ' + (dAz > 0 ? 'اليمين' : 'اليسار');
-    const far = Math.abs(t.az) >= 60 && Math.abs(dAz) > 15 ? (Math.abs(t.az) >= 80 ? ' حتى ترى الأذن' : '') : '';
-    return 'تحرّك بالهاتف ببطء إلى ' + (dAz > 0 ? 'يمينك' : 'يسارك') + far;
-  }
-  return S.front ? 'ثبّت رأسك' : 'ثبّت الهاتف هنا';
+  return '';
 }
 
 // behind the head: the sensor pose, the picture's sharpness and light, nothing about a face
@@ -1267,54 +1203,58 @@ function sideBySensors(s) {
 }
 function evaluateSide(f, s, out) {
   const issue = (level, note) => { out.level = level; out.note = note; return out; };
-  const sp = S.sp; out.pose = sp; out.target = stepTarget(s);
-  out.guide = stepGuide(s, out.target, sp, 1);
+  const sp = S.sp; out.pose = sp; out.hintCell = Capture.quiet > 1500 ? nearestEmpty(s, sp) : null;
+  out.guide = coverageGuide(s, sp, Capture.quiet);
   const q = f && f.q;
-  if (Motion.rate > 40) return issue('warn', 'يُرجى التمهّل');
-  if (q && q.bright < .2) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
-  if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
-  let m = null, md = 1e9;
-  for (const st of s.order) { if (st.done || Math.abs(st.az) < 60) continue; const d = stationDist(st, sp); if (d <= 14 && d < md) { m = st; md = d; } }
-  if (m) { out.match = m; out.d = md; out.level = 'ready'; out.note = 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  if (Motion.rate > 45) return issue('warn', 'يُرجى التمهّل');
+  if (q && !q.sharpOk) return issue('warn', 'الصورة غير واضحة — تمهّل قليلًا');
+  const cell = cellOf(sp);
+  if (cell && (cell.band === 'side' || cell.band === 'wide') && Math.abs(sp.az) >= 60 && shotClear(sp)) { out.match = cell; out.level = 'ready'; out.note = 'تابع بهدوء'; return out; }
   out.level = 'neutral'; out.note = 'أبقِ الرأس في منتصف الدائرة'; return out;
 }
 
+/* One frame. Only what spoils a picture stops it (no face, blur, a fast move, eyes closed, mouth open, far too near
+   or far); light and centring are notes, never a wait. A frame is kept whenever this view is SPACING° from every
+   frame kept so far — anywhere round the face, in any step (an angle is never wasted). */
 function evaluate(f) {
-  const s = stepNow(), out = { level: 'bad', note: 'ضع الوجه داخل الإطار', guide: '', match: null, target: null, dwell: 0 };
+  const s = stepNow(), out = { level: 'bad', note: 'ضع الوجه داخل الإطار', guide: '', match: null, target: null, hintCell: null, dwell: 0 };
   if (s && s.k === 'back' && !S.hold) return evaluateBack(f, s, out);
   if ((!f || !f.found) && sideBySensors(s)) return evaluateSide(f, s, out);
   if (!f || !f.found) { out.guide = S.front ? 'وجّه الكاميرا إلى وجهك' : 'وجّه الهاتف إلى وجه المريض'; return out; }
-  const sizeRel = (f.bbox[3] - f.bbox[1]) / (2 * G.r);
-  out.target = stepTarget(s);
-  const m = S.hold ? null : matchStation(f.pose, sizeRel, f.q), match = m && m.st;
+  const sizeRel = (f.bbox[3] - f.bbox[1]) / (2 * G.r), quiet = Capture.quiet || 0;
   out.pose = f.pose;
-  const closeMode = !!(match && match.close) || !!(out.target && out.target.close && sizeRel > 1.1);
-  const fcx = (f.bbox[0] + f.bbox[2]) / 2, fcy = (f.bbox[1] + f.bbox[3]) / 2;
-  const off = Math.hypot(fcx - G.cx, fcy - G.cy) / G.r;
+  const eyesStep = s && s.k === 'eyes';
+  out.guide = eyesStep ? '' : coverageGuide(s, f.pose, quiet);
+  if (!eyesStep && quiet > 1500) out.hintCell = nearestEmpty(s, f.pose);
   const issue = (level, note) => { out.level = level; out.note = note; return out; };
-  out.guide = stepGuide(s, out.target, f.pose, sizeRel);
-  if (!f.inFrame && !closeMode) return issue('bad', 'ضع الوجه داخل الإطار');
-  if (!closeMode && off > .6 + .3 * Math.min(1, Math.abs(f.pose.az) / 80)) return issue('warn', 'ضع الوجه داخل الإطار');
-  if (!closeMode) {
-    if (sizeRel < .6) return issue('warn', 'اقترب قليلًا');
-    if (sizeRel > 1.16) return issue('warn', 'ابتعد قليلًا');
+  if (!f.inFrame && !eyesStep) return issue('bad', 'ضع الوجه داخل الإطار');
+  if (!eyesStep) {
+    if (sizeRel < .42) return issue('warn', 'اقترب قليلًا');
+    if (sizeRel > 1.45) return issue('warn', 'ابتعد قليلًا');
   }
   const q = f.q;
-  if (q.motion > .4) return issue('warn', 'يُرجى التمهّل');
-  if (q.bright < .24) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
-  if (q.bright > .84 || q.clip > .22) return issue('warn', 'الإضاءة قوية جدًا');
-  if (!q.sharpOk) return issue('warn', 'الصورة غير واضحة — ثبّت الهاتف');
+  if (q.motion > .5) return issue('warn', 'يُرجى التمهّل');
+  if (q.bright < .16) return issue('warn', Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'الإضاءة ضعيفة');
+  if (!q.sharpOk) return issue('warn', 'الصورة غير واضحة — تمهّل قليلًا');
   if (q.eyesClosed) return issue('warn', S.front ? 'يُرجى إبقاء عينيك مفتوحتين' : 'يُرجى أن تبقى عينا المريض مفتوحتين');
   if (q.jaw > .3) return issue('warn', S.front ? 'يُرجى إبقاء فمك مغلقًا' : 'يُرجى أن يبقى فم المريض مغلقًا');
   if (s && s.k === 'prep') {
     if (Math.abs(f.pose.az) > 15 || Math.abs(f.pose.el) > 15) { out.level = 'neutral'; out.note = 'قابِل الوجه مباشرة'; return out; }
     out.level = 'ready'; out.note = 'ممتاز: المسافة والإضاءة مناسبتان'; out.guide = 'ثبات لحظة…'; return out;
   }
-  if (match && !m.upgrade) { out.match = match; out.d = m.d; out.level = 'ready'; out.note = match.close ? 'ثبّت… لقطة العينين' : 'ثبّت… جارٍ الالتقاط'; out.guide = ''; return out; }
+  if (S.hold) { out.level = 'neutral'; out.note = ''; return out; }
+  if (eyesStep) {
+    const eyes = S.stations.find(x => x.close);
+    if (Math.abs(f.pose.az) > 13 || Math.abs(f.pose.el) > 13) { out.level = 'neutral'; out.note = 'قابِل الوجه مباشرة'; out.guide = S.front ? 'انظر مباشرة إلى العدسة' : 'قابِل الوجه مباشرة'; return out; }
+    if (sizeRel < CLOSE_SIZE) { out.level = 'neutral'; out.note = 'اقترب أكثر'; out.guide = S.front ? 'قرّب الهاتف حتى يملأ وجهك الإطار' : 'اقترب حتى يملأ الوجه الإطار'; return out; }
+    if (!eyes.done) { out.match = eyes; out.level = 'ready'; out.note = 'ثبّت… لقطة العينين'; return out; }
+    out.level = 'neutral'; out.note = 'التُقطت العينان'; return out;
+  }
+  const cell = cellOf(f.pose);
+  if (cell && shotClear(f.pose) && S.shots.length < MAX_SHOTS) { out.match = cell; out.level = 'ready'; out.note = 'تابع بهدوء'; return out; }
   out.level = 'neutral';
-  if (match) { out.match = match; out.d = m.d; out.upgrade = true; }             // a nearer view of a taken point: quietly
-  const near = S.stations.find(x => x.done && !x.close && stationDist(x, f.pose) <= TOL);
-  out.note = near ? 'التُقطت هذه الزاوية، تابع' : 'تابع بهدوء';
+  const lit = q.bright < .24 ? (Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'إضاءة أقوى تعطي نموذجًا أدق') : '';
+  out.note = lit || 'تابع بهدوء';
   return out;
 }
 
@@ -1325,7 +1265,7 @@ const Capture = {
   async begin(mode) {
     this.stop();
     S.mode = mode; S.stations = buildStations(); S.shots.forEach(s => URL.revokeObjectURL(s.url)); S.shots = []; S.t0 = 0; S.tFirst = 0; S.captureSecs = 0;
-    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = []; S.catchUp = false; S.upgrades = 0; applyMode();
+    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = []; this.quiet = 0; this.lastNewT = 0;
     $('#skipBtn').hidden = true; $('#camVoice').hidden = !(Voice.have && Voice.have.size); $('#stepDone').classList.remove('show');
     Proc.reset();
     $('#strip').innerHTML = '<span class="empty">الصور الملتقطة تظهر هنا</span>';
@@ -1366,7 +1306,7 @@ const Capture = {
   },
 
   async startLive(front) {
-    S.front = front; this.setMode('live'); applyMode(); this.updateCounters();
+    S.front = front; this.setMode('live'); this.updateCounters();
     const vid = $('#vid'); vid.classList.toggle('mirror', front);
     if (!navigator.mediaDevices?.getUserMedia) { this.unavailable('getUserMedia unavailable'); return; }
     try {
@@ -1397,7 +1337,7 @@ const Capture = {
   },
   fileEnded() {
     const n = S.shots.length, ok = this.canFinish();
-    const o = this.overlay(`<div class="ov-card"><h3>انتهى المقطع</h3><p>التُقطت ${ar(n)} ${n >= 3 && n <= 10 ? 'زوايا' : 'زاوية'} من ${ar(S.stations.length)}. ${ok ? 'يكفي هذا لبناء النموذج.' : 'صوّر مقطعًا آخر للزوايا الناقصة، وستُضاف إلى ما التُقط.'}</p>
+    const o = this.overlay(`<div class="ov-card"><h3>انتهى المقطع</h3><p>التُقطت ${shotsAr(n)}. ${ok ? 'يكفي هذا لبناء النموذج.' : 'صوّر مقطعًا آخر للزوايا الناقصة، وستُضاف إلى ما التُقط.'}</p>
       ${ok ? '<button class="btn primary" id="ovFin">إنهاء ومتابعة</button>' : ''}
       <button class="btn ${ok ? 'ghost' : 'primary'}" id="ovMore">صوّر مقطعًا آخر</button>
       <button class="btn ghost" id="ovDemo2">العرض التوضيحي</button></div>`);
@@ -1423,7 +1363,7 @@ const Capture = {
   },
 
   async startDemo() {
-    S.front = false; applyMode();
+    S.front = false;
     this.loadingOverlay('تجهيز العرض التوضيحي…', 'رأس مولَّد حاسوبيًا يدور أمام كاميرا افتراضية.');
     try { this.src = await DemoSource.create(S.gender, p => { const b = $('#ldBar'); if (b) b.style.width = Math.round(p * 100) + '%'; }); }
     catch (e) { const o = this.overlay('<div class="ov-card"><h3>تعذّر تحميل العرض التوضيحي</h3><p>تحقّق من الاتصال ثم أعد المحاولة.</p><button class="btn primary" id="ovRetry">إعادة المحاولة</button><div class="err"></div></div>'); o.querySelector('.err').textContent = String(e.message || e); o.querySelector('#ovRetry').onclick = () => this.begin('demo'); return; }
@@ -1441,6 +1381,7 @@ const Capture = {
       const f = this.src.frame(now, dt);
       if (f && f.found && !S.t0) S.t0 = now;
       S.sp = sensorPose(f);
+      this.quiet = S.hold ? 0 : now - Math.max(this.lastNewT || 0, this.stepT0 || 0);
       const ev = evaluate(f);
       const s = stepNow();
       // the preparation step: the face straight, well lit and the right size for a moment
@@ -1449,32 +1390,33 @@ const Capture = {
         else this.prepT = 0;
       }
       if (s && !S.hold && s.k !== 'prep') {
-        // never stuck on a point (founder 2026-12-22): once the step has its minimum, a pause with no new shot moves
-        // on by itself (the button shows the countdown and moves on at once); below the minimum, after a long
-        // pause, the step can still be left (the catch-up round at the end comes back for what is missing)
-        const idle = now - (this.lastShotT || now), met = stepCanSkip(s), btn = $('#skipBtn');
-        if (ev.match && !ev.upgrade) this.idleFrom = now;                          // taking a shot: the clock waits
-        const quiet = Math.min(idle, now - (this.idleFrom || 0));
-        const show = met ? quiet > 1200 : (quiet > 9000 && s.k !== 'eyes');
-        if (btn.hidden === show) btn.hidden = !show;
-        if (show) {
-          const label = met ? 'الخطوة التالية' : 'تخطَّ هذه الخطوة';
-          if (btn.dataset.l !== label) { btn.dataset.l = label; btn.querySelector('span').textContent = label; btn.classList.toggle('next', met); }
-          btn.style.setProperty('--p', met ? (clamp((quiet - 1200) / (AUTO_NEXT_MS - 1200), 0, 1) * 100).toFixed(1) + '%' : '0%');
+        // the step ends by itself (founder 2026-12-23: no points, no waiting): full, or a moment after it stops
+        // filling, or — never a dead end — after a long pause. The button shows the countdown and moves on at once.
+        const btn = $('#skipBtn'), st = stepState(s, this.quiet), started = stepDone(s) > 0 || s.bonus.some(x => x.done);
+        if (st === 'full' || st === 'settled' || st === 'stalled') this.completeStep(false);
+        else {
+          const autoAt = stepDone(s) >= s.order.length * .8 ? SETTLE_MS : STALL_MS;
+          const show = started ? this.quiet > 2000 : (now - (this.stepT0 || now) > 10000);
+          if (btn.hidden === show) btn.hidden = !show;
+          if (show) {
+            const label = started ? 'الخطوة التالية' : 'تخطَّ هذه الخطوة';
+            if (btn.dataset.l !== label) { btn.dataset.l = label; btn.querySelector('span').textContent = label; btn.classList.toggle('next', started); }
+            btn.style.setProperty('--p', started ? (clamp((this.quiet - 2000) / (autoAt - 2000), 0, 1) * 100).toFixed(1) + '%' : '0%');
+          }
         }
-        if (met && quiet > AUTO_NEXT_MS) this.completeStep();
         // say the line out loud once it has held for a moment (the doctor is looking at the patient, not the screen)
         const said = ev.level === 'warn' ? ev.note : ev.guide;   // a problem first, else the direction
         if (said && ev.level !== 'ready') { if (said !== this.gPend) { this.gPend = said; this.gSince = now; } else if (now - this.gSince > 1500) Voice.say(said); }
       }
-      // dwell → capture (or, for a nearer view of a point already taken, a quiet replacement)
-      if (ev.match && (ev.level === 'ready' || ev.upgrade) && now > this.cooldown && !S.hold) {
+      // a new view held steady for a moment (120 ms; the eyes 300 ms) → a frame, kept silently
+      if (ev.match && ev.level === 'ready' && now > this.cooldown && !S.hold && !this.grabbing) {
         if (this.dwellSt === ev.match) this.dwellT += dt * 1000; else { this.dwellSt = ev.match; this.dwellT = 0; }
-        ev.dwell = ev.upgrade ? 0 : this.dwellT / 300;
-        if (this.dwellT >= 300) {
+        const need = ev.match.close ? 300 : 120;
+        ev.dwell = ev.match.close ? this.dwellT / need : 0;
+        if (this.dwellT >= need) {
           const pose = ev.pose || (f && f.pose);
-          if (ev.upgrade) this.upgrade(ev.match, f, pose, ev.d); else this.capture(ev.match, f, pose, ev.d);
-          this.dwellSt = null; this.dwellT = 0; this.cooldown = now + 260; ev.dwell = 0;
+          this.capture(ev.match, f, pose);
+          this.dwellSt = null; this.dwellT = 0; this.cooldown = now + 180; ev.dwell = 0;
         }
       } else { this.dwellSt = null; this.dwellT = 0; }
       drawHud(ev.pose ? Object.assign({}, f, { pose: ev.pose }) : f, ev, now);
@@ -1516,41 +1458,36 @@ const Capture = {
     try { this.wake?.release(); } catch (e) {} this.wake = null;
   },
 
-  async capture(st, f, pose, d) {
-    st.done = true;
-    if (!S.tFirst) S.tFirst = performance.now();
-    const fl = $('#flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
-    shutter(); try { navigator.vibrate?.(28); } catch (e) {}
+  // one frame, kept silently: a soft tick only when it fills a new part of the ring
+  async capture(st, f, pose) {
+    const fresh = !st.done; st.done = true; st.n = (st.n || 0) + 1;
+    const now = performance.now();
+    if (!S.tFirst) S.tFirst = now;
+    if (fresh) { this.lastNewT = now; tick(st.close ? 1 : .55); try { navigator.vibrate?.(st.close ? 28 : 12); } catch (e) {} }
+    if (st.close) { const fl = $('#flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
+    // who moved since the last frame: the phone (its sensors turned with the view) or the head (they did not)
+    const sens = Motion.ok && S.mode === 'live' ? { h: Motion.h, pd: Motion.pd } : null, prev = S.shots[S.shots.length - 1];
+    let moved = S.mode === 'live' ? 'unknown' : 'phone';
+    if (sens && prev && prev.sens && prev.pose && pose) {
+      const dv = poseGap(prev.pose, pose), dp = Math.hypot(wrapDeg(sens.h - prev.sens.h), sens.pd - prev.sens.pd);
+      if (dv >= 4) moved = dp >= dv * .5 ? 'phone' : 'head';
+    }
     const shot = { station: st.id, band: st.band, blob: null, url: '', score: f?.q?.score ?? 1, close: !!st.close, back: isBack(st),
-      pose: pose ? { az: pose.az, el: pose.el } : null, d: d ?? 0 };
+      pose: pose ? { az: +pose.az.toFixed(1), el: +pose.el.toFixed(1) } : null, sens, moved, t: Math.round(now - (S.t0 || now)), step: stepNow()?.k || '' };
     S.shots.push(shot);
     this.updateCounters();
-    try { const r = await this.src.grab(f.bbox, st.close, isBack(st)); shot.blob = r.blob; shot.w = r.w; shot.h = r.h; shot.url = URL.createObjectURL(r.blob); } catch (e) { shot.url = ''; }
-    this.addThumb(shot);
-    this.lastShotT = performance.now(); this.idleFrom = this.lastShotT;
+    this.grabbing = true;
+    try { const r = await this.src.grab(f && f.bbox, st.close, isBack(st)); shot.blob = r.blob; shot.w = r.w; shot.h = r.h; shot.url = URL.createObjectURL(r.blob); } catch (e) { shot.url = ''; }
+    this.grabbing = false;
+    this.addThumb(shot, fresh);
     const s = stepNow();
-    if (s && !S.hold && s.order.length && s.order.every(x => x.done)) this.completeStep();
-    else if (S.stations.every(x => x.done)) this.completeStep();
-  },
-  // a nearer view of a point taken loosely: the same file, a better angle — no shutter, the thumbnail just refreshes
-  async upgrade(st, f, pose, d) {
-    const shot = shotOf(st); if (!shot || shot.busy) return;
-    shot.busy = true; const was = { d: shot.d, pose: shot.pose };
-    shot.d = d; shot.pose = { az: pose.az, el: pose.el };                         // claimed now: no second upgrade meanwhile
-    try {
-      const r = await this.src.grab(f.bbox, st.close, isBack(st));
-      if (shot.url) URL.revokeObjectURL(shot.url);
-      Object.assign(shot, { blob: r.blob, w: r.w, h: r.h, url: URL.createObjectURL(r.blob), score: f?.q?.score ?? shot.score });
-      if (shot.img) { shot.img.src = shot.url; shot.img.classList.remove('better'); void shot.img.offsetWidth; shot.img.classList.add('better'); }
-      S.upgrades = (S.upgrades || 0) + 1;
-    } catch (e) { Object.assign(shot, was); }
-    shot.busy = false;
+    if (s && !S.hold && s.k === 'eyes' && st.close) this.completeStep();
   },
   // a step is complete: a check in the middle, a chime, then the next step's card
   completeStep(skipped) {
     const s = stepNow(); if (!s) return;
     S.hold = true; $('#skipBtn').hidden = true; this.dwellSt = null; this.dwellT = 0;
-    if (s.k !== 'prep' && !skipped) {
+    if (s.k !== 'prep' && !skipped && (stepDone(s) > 0 || s.bonus.some(x => x.done))) {
       chime(); try { navigator.vibrate?.([20, 50, 20]); } catch (e) {}
       const d = $('#stepDone'); $('#stepDoneTxt').textContent = 'اكتملت: ' + s.name; d.classList.add('show'); Voice.say('c_step_done', true);
       setTimeout(() => d.classList.remove('show'), 1150);
@@ -1558,14 +1495,9 @@ const Capture = {
     clearTimeout(this.stepT);
     this.stepT = setTimeout(() => {
       if ($('#scr-camera').hidden) return;
-      if (S.catchUp) { const k = S.steps.findIndex((st, i) => i > S.si && stepShort(st)); S.si = k < 0 ? S.steps.length : k; }
-      else do { S.si++; } while (S.steps[S.si] && S.steps[S.si].order.every(x => x.done));   // a step already filled on the way is passed
+      S.si++;
       this.updateCounters();
-      if (!S.steps[S.si]) {
-        const k = S.catchUp || this.canFinish() ? -1 : S.steps.findIndex(stepShort);
-        if (k > 0) { S.catchUp = true; S.si = k; this.updateCounters(); this.showIntro(); return; }
-        this.allDone(); return;
-      }
+      if (!S.steps[S.si]) { this.allDone(); return; }
       this.showIntro();
     }, s.k === 'prep' || skipped ? 300 : 1250);
   },
@@ -1578,7 +1510,7 @@ const Capture = {
     const body = s.k === 'prep'
       ? `<ul class="check">${S.front ? `<li>${T.self}</li>` : `<li>${T.doc}</li><li>${T.pat}</li>`}<li>${S.front ? 'ثبّت وجهك داخل الدائرة لحظة، وسيُفحص الضوء والمسافة.' : 'وجّه الهاتف إلى الوجه داخل الدائرة، وسيُفحص الضوء والمسافة.'}</li></ul>`
       : `<div class="say">${S.front ? `<div><i>${icPhone}</i><span>${T.self}</span></div>` : `<div><i>${icPhone}</i><span>${T.doc}</span></div><div class="patient"><i>${icSay}</i><span>${T.pat}</span></div>`}</div>`;
-    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٧ خطوات قصيرة · نحو دقيقتين</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${S.catchUp ? `<span class="opt">بقيت ${shotsAr(Math.max(1, s.min - stepDone(s)))} في هذه الخطوة لإكمال النموذج</span>` : ''}${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}${Voice.have && Voice.have.size && !Voice.on ? `<button class="vhint" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><span>يمكنك تشغيل الإرشاد الصوتي ليرافقك في كل خطوة</span><b>تشغيل</b></button>` : ''}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
+    const o = this.overlay(`<div class="ov-card intro">${s.k === 'prep' ? '<span class="k">٤ خطوات قصيرة · نحو دقيقة</span>' : `<span class="k num">الخطوة ${ar(S.si)} من ${ar(total)} · نحو ${ar(s.secs)} ث</span><span class="badge">${T.who}</span>`}<h3>${T.title}</h3>${s.optional ? '<span class="opt">خطوة اختيارية · لعلاجات الشعر وفروة الرأس</span>' : ''}<div class="ill3d-host" id="ill3d">${stepIllo(s.k)}</div>${body}${Voice.have && Voice.have.size && !Voice.on ? `<button class="vhint" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg><span>يمكنك تشغيل الإرشاد الصوتي ليرافقك في كل خطوة</span><b>تشغيل</b></button>` : ''}<button class="btn primary" id="ovGo">${s.k === 'prep' ? 'جاهز، ابدأ' : s.optional ? 'صوّر الخلف والقمّة' : 'ابدأ الخطوة'}</button>${s.optional ? '<button class="btn ghost" id="ovSkip">تخطَّ هذه الخطوة</button>' : ''}${S.mode === 'demo' ? '<span class="meta">يبدأ وحده في العرض التوضيحي</span>' : ''}</div>`);
     const host = o.querySelector('#ill3d');
     Illo3D.mount(host, s.k).then(() => { const sv = host.querySelector('svg.ill'); if (sv && host.querySelector('canvas')) sv.remove(); }).catch(() => {});
     Voice.say('v_' + s.k, true);
@@ -1586,7 +1518,7 @@ const Capture = {
     const go = () => {
       clearTimeout(this.goT); if (o.hidden) return;
       if (s.k === 'prep' && S.mode === 'live') Motion.enable();   // iPhone asks for the motion sensors inside a tap
-      o.hidden = true; Illo3D.unmount(); S.hold = false; this.lastShotT = performance.now(); this.gPend = null;
+      o.hidden = true; Illo3D.unmount(); S.hold = false; this.stepT0 = performance.now(); this.lastNewT = 0; this.gPend = null; ensureAudio();
 
     };
     o.querySelector('#ovGo').onclick = go;
@@ -1594,11 +1526,11 @@ const Capture = {
     if (sk) sk.onclick = () => { clearTimeout(this.goT); o.hidden = true; Illo3D.unmount(); this.completeStep(true); };
     clearTimeout(this.goT); if (S.mode === 'demo') this.goT = setTimeout(go, 2600);
   },
-  addThumb(shot) {
+  addThumb(shot, fresh = true) {
     const strip = $('#strip'); strip.querySelector('.empty')?.remove();
     const img = new Image(); img.alt = 'لقطة'; if (shot.url) img.src = shot.url; shot.img = img;
     strip.prepend(img);
-    if (!shot.url || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!shot.url || !fresh || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const fly = new Image(); fly.src = shot.url; fly.className = 'fly';
     const sz = G.r * 1.1; Object.assign(fly.style, { width: sz + 'px', height: sz * 1.25 + 'px', left: (G.cx - sz / 2) + 'px', top: (G.cy - sz * .62) + 'px' });
     document.body.appendChild(fly);
@@ -1610,37 +1542,36 @@ const Capture = {
       an.onfinish = () => { fly.remove(); img.style.opacity = '1'; };
     });
   },
+  // enough to build from: the face ring mostly covered (the server judges the rest)
   canFinish() {
-    const n = S.shots.length, eyes = S.stations.some(s => s.close && s.done), chin = S.stations.filter(s => s.band === 'chin' && s.done).length;
-    // after the catch-up round the floor is softer (never a dead end: what was reachable is enough to build from)
-    return S.catchUp ? n >= minShots() - 6 && eyes : n >= minShots() && eyes && chin >= 2;
+    const ring = S.stations.filter(x => x.band === 'ring'), n = ring.filter(x => x.done).length;
+    return n >= ring.length * .6 && S.shots.filter(faceShot).length >= 14;
   },
   updateCounters() {
-    const n = S.shots.length, T = S.stations.length || 40, s = stepNow(), steps = S.steps || [];
+    const n = S.shots.length, s = stepNow(), steps = S.steps || [];
     const segs = $('#segs'), real = steps.slice(1);
     if (segs.children.length !== real.length) segs.innerHTML = real.map(() => '<i><b></b></i>').join('');
-    real.forEach((st, k) => { const el = segs.children[k], dn = stepDone(st); el.classList.toggle('done', S.si > k + 1 || dn === st.order.length); el.firstChild.style.width = (dn / st.order.length * 100) + '%'; });
+    real.forEach((st, k) => { const el = segs.children[k], dn = stepDone(st); el.classList.toggle('done', S.si > k + 1 || dn === st.order.length); el.firstChild.style.width = (dn / Math.max(1, st.order.length) * 100) + '%'; });
     if (s) {
       $('#sbName').textContent = s.k === 'prep' ? 'التحضير' : s.name;
-      $('#sbCount').textContent = s.order.length ? `${ar(stepDone(s))} / ${ar(s.order.length)}` : '';
+      $('#sbCount').textContent = s.order.length && s.k !== 'eyes' ? `${ar(Math.round(stepDone(s) / s.order.length * 100))}٪` : '';
       $('#sbWhoTxt').textContent = STEP_TXT[s.k].who;
       $('#sbIdx').textContent = s.k === 'prep' ? '' : `الخطوة ${ar(S.si)} من ${ar(real.length)}`;
-    } else { $('#sbName').textContent = 'اكتمل التصوير'; $('#sbCount').textContent = `${ar(n)} / ${ar(T)}`; $('#sbWhoTxt').textContent = 'جاهز للبناء'; $('#sbIdx').textContent = ''; }
-    const eyes = S.stations.some(s => s.close && s.done), chin = S.stations.filter(s => s.band === 'chin' && s.done).length;
-    const mn = minShots() - (S.catchUp ? 6 : 0), rm = $('#reqMin'); rm.textContent = `الحد الأدنى ${ar(Math.min(n, mn))}/${ar(mn)}`; rm.classList.toggle('met', n >= mn);
+    } else { $('#sbName').textContent = 'اكتمل التصوير'; $('#sbCount').textContent = shotsAr(n); $('#sbWhoTxt').textContent = 'جاهز للبناء'; $('#sbIdx').textContent = ''; }
+    const by = b => S.stations.filter(x => x.band === b), ring = by('ring'), side = by('side');
+    const rd = ring.filter(x => x.done).length, sd = side.filter(x => x.done).length, eyes = S.stations.some(x => x.close && x.done);
+    const rm = $('#reqMin'); rm.textContent = `الوجه ${ar(Math.round(rd / ring.length * 100))}٪`; rm.classList.toggle('met', rd >= ring.length * .8);
+    const rc = $('#reqChin'); rc.textContent = `الجانبان ${ar(sd)}/${ar(side.length)}`; rc.classList.toggle('met', sd >= 4);
     const re = $('#reqEyes'); re.textContent = eyes ? 'العينان ✓' : 'العينان عن قرب'; re.classList.toggle('met', eyes);
-    const rc = $('#reqChin'); rc.textContent = `تحت الذقن ${ar(Math.min(chin, 2))}/٢`; rc.classList.toggle('met', chin >= 2);
     $('#finishBtn').disabled = !this.canFinish();
-    // time left = what is left of each step at its measured pace
-    let eta = 0; steps.forEach((st, k) => { if (k < S.si || !st.order.length) return; eta += st.secs * (1 - stepDone(st) / st.order.length); });
-    $('#eta').innerHTML = eta > 1 ? `متبقٍ نحو <b>${fmtDur(eta)}</b>` : '<b>اكتملت كل الزوايا</b>';
+    let eta = 0; steps.forEach((st, k) => { if (k < S.si || !st.order.length || st.optional) return; eta += st.secs * (1 - stepDone(st) / st.order.length); });
+    $('#eta').innerHTML = eta > 1 ? `متبقٍ نحو <b>${fmtDur(eta)}</b>` : '<b>اكتمل التصوير</b>';
   },
   allDone() {
     S.hold = true; S.si = S.steps.length; this.updateCounters();
-    if (!this.canFinish()) {                                                     // still short: say what, offer the way back
-      const k = Math.max(1, S.steps.findIndex(stepShort)), miss = Math.max(1, minShots() - 6 - S.shots.length);
-      const o = this.overlay(`<div class="ov-card"><h3>بقيت لقطات قليلة</h3><p>${S.stations.some(x => x.close && x.done) ? `بقيت ${shotsAr(miss)} على الأقل ليُبنى الرأس بدقة.` : 'بقيت لقطة العينين عن قرب ليُبنى الرأس بدقة.'}</p><button class="btn primary" id="ovMore">أكمل اللقطات الناقصة</button></div>`);
-      o.querySelector('#ovMore').onclick = () => { o.hidden = true; S.catchUp = true; S.si = S.stations.some(x => x.close && x.done) ? k : S.steps.findIndex(st => st.k === 'eyes'); this.updateCounters(); this.showIntro(); };
+    if (!this.canFinish()) {                                                     // the face ring too thin to build from: one way back
+      const o = this.overlay(`<div class="ov-card"><h3>الوجه يحتاج دائرة أخرى</h3><p>امتلأ ${ar(Math.round(S.stations.filter(x => x.band === 'ring' && x.done).length / 25 * 100))}٪ من حلقة الوجه. دائرة بطيئة أخرى تكفي ليُبنى الرأس بدقة.</p><button class="btn primary" id="ovMore">دائرة أخرى</button></div>`);
+      o.querySelector('#ovMore').onclick = () => { o.hidden = true; S.si = 1; this.updateCounters(); this.showIntro(); };
       return;
     }
     Voice.say('c_all_done', true);
@@ -1655,9 +1586,8 @@ const Capture = {
     $('#saveShots').hidden = !(S.mode === 'live' && S.shots.some(x => x.blob));
   },
 };
-/* Trial only: keep the guided stills on THIS phone (never uploaded) so the founder can carry them to the Mac and run
-   the full reconstruction on real guided shots. Named by station id (03.jpg …): the worker masks the face-circle
-   stations by that number (tools/headmask.py). */
+/* Trial only: keep the frames on THIS phone (never uploaded) so the founder can carry them to the Mac and run the
+   full reconstruction on real guided frames. */
 function zipStore(files) {
   const T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; T[n] = c >>> 0; }
   const crc = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
@@ -1674,15 +1604,20 @@ function zipStore(files) {
   return new Blob([...parts, ...cen, end.buffer], { type: 'application/zip' });
 }
 $('#saveShots').onclick = async () => {
-  const shots = S.shots.filter(x => x.blob), name = st => String(st).padStart(2, '0') + '.jpg';
-  const files = shots.map(x => new File([x.blob], name(x.station), { type: 'image/jpeg' }));
-  try { if (navigator.canShare && navigator.canShare({ files })) { await navigator.share({ files, title: 'صور المسح' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
-  const data = await Promise.all(shots.map(async x => ({ name: name(x.station), data: new Uint8Array(await x.blob.arrayBuffer()) })));
-  const a = document.createElement('a'); a.href = URL.createObjectURL(zipStore(data)); a.download = 'scan-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.zip';
+  // ONE zip (names kept: the photo library renames loose pictures and drops their order) with a manifest of every
+  // frame: its cell, the view angle, who moved (phone / head — the server masks the head-moved frames to the head)
+  const shots = S.shots.filter(x => x.blob), name = (x, i) => String(i + 1).padStart(3, '0') + '_' + x.band + '.jpg';
+  const manifest = { v: 2, camera: S.front ? 'front' : 'back', t: new Date().toISOString(), shots: shots.map((x, i) => ({ file: name(x, i), cell: x.station, band: x.band, step: x.step, az: x.pose?.az ?? null, el: x.pose?.el ?? null, moved: x.moved, close: x.close, back: x.back, w: x.w, h: x.h, t: x.t })) };
+  const data = await Promise.all(shots.map(async (x, i) => ({ name: name(x, i), data: new Uint8Array(await x.blob.arrayBuffer()) })));
+  data.push({ name: 'manifest.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 1)) });
+  const fname = 'scan-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.zip', zip = zipStore(data);
+  const file = new File([zip], fname, { type: 'application/zip' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'صور المسح' }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = fname;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 };
 $('#finishBtn').onclick = () => Capture.finish();
-$('#skipBtn').onclick = () => { const s = stepNow(); if (s && !S.hold) Capture.completeStep(!stepCanSkip(s)); };
+$('#skipBtn').onclick = () => { const s = stepNow(); if (s && !S.hold) Capture.completeStep(!(stepDone(s) > 0 || s.bonus.some(x => x.done))); };
 $('#camClose').onclick = () => { Capture.stop(); clearTimeout(Capture.autoT); show('start'); };
 $('#camFlip').onclick = async () => {
   if (S.mode !== 'live') return; Capture.stop(); $('#camFlip').disabled = false;
@@ -1811,21 +1746,12 @@ class VideoSource {
     const lv = ls2 / cnt - (ls / cnt) ** 2; this.sharpRefB = Math.max((this.sharpRefB || 0) * .99, lv);
     return { bright: sum / (N * N) / 255, clip: 0, sharpOk: lv >= Math.max(4, .38 * this.sharpRefB), motion: 0, eyesClosed: false, jaw: 0, score: clamp(lv / Math.max(1, this.sharpRefB), .5, 1) };
   }
-  async grab(_bbox, close, wide) {
-    const v = this.vid, vw = v.videoWidth, vh = v.videoHeight;
-    if (wide || !this.raw) {        // behind the head: the middle 85% of the picture (no face box to crop to)
-      const sw = vw * .85, sh = vh * .85, c = document.createElement('canvas'); c.width = Math.round(sw); c.height = Math.round(sh);
-      c.getContext('2d').drawImage(v, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
-      return { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', .92)), w: c.width, h: c.height };
-    }
-    // full-resolution still straight from the video track, cropped on device to the head (face box × 1.8)
-    const [x0, y0, x1, y1] = this.raw;
-    const k = close ? 1.25 : 1.8, w = (x1 - x0) * k, h = (y1 - y0) * k * 1.08, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - (y1 - y0) * .06;
-    const sx = clamp(cx - w / 2, 0, vw), sy = clamp(cy - h / 2, 0, vh), sw = Math.min(w, vw - sx), sh = Math.min(h, vh - sy);
-    const c = document.createElement('canvas'); c.width = Math.round(sw); c.height = Math.round(sh);
-    c.getContext('2d').drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .92));
-    return { blob, w: c.width, h: c.height };
+  // the WHOLE frame at the camera's own resolution (never a crop: crops of different sizes cannot share one camera
+  // model, and the room around the head is what ties the views together — 2026-12-23)
+  async grab() {
+    const v = this.vid, c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    return { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', .93)), w: c.width, h: c.height };
   }
 }
 
@@ -1911,23 +1837,21 @@ const DemoProto = {
     this.dNorm = this.faceH * Hh / (2 * Math.tan(25 * DEG) * .86 * 2 * G.r);
   },
   buildPath() {
-    // the virtual phone follows the same six steps as a doctor would, with a few slips on the way
-    const W = [], find = (band, az) => S.stations.find(s => s.band === band && s.az === az);
-    const add = (s, extra = {}) => W.push(Object.assign({ az: s.az, el: s.el, d: s.close ? 'close' : 'norm', st: s }, extra));
+    // the virtual phone does what a doctor would: a small circle, a wider one, ear to ear (a little above and below
+    // at the sides), behind the head, the eyes — moving on without ever stopping on a point, with a few slips
+    const W = [], go = (az, el, extra = {}) => W.push(Object.assign({ az, el, d: 'norm', st: null, hold: .02, speed: 42 }, extra));
     W.push({ az: 0, el: 0, d: 'norm', ox: 1, st: null, hold: .8, speed: 60 });              // pointed beside the patient first
     W.push({ az: 0, el: 0, d: 'norm', st: null, waitStep: 'prep' });                         // prep: straight ahead until it passes
-    add(find('mid', 0)); add(find('up', 0)); add(find('up', 20)); add(find('mid', 20), { ev: 'blink' });
-    add(find('down', 20)); add(find('down', 0)); add(find('down', -20)); add(find('mid', -20)); add(find('up', -20));
-    add(find('mid', 40)); add(find('mid', 60), { ev: 'fast' }); add(find('mid', 80));
-    add(find('mid', -40)); add(find('mid', -60)); add(find('mid', -80));
-    for (const az of [-110, -140, 180, 140, 110]) add(find('back', az));
-    add(find('crown', 180));
-    add(find('up', -60)); add(find('up', -40)); add(find('top', -40)); add(find('top', 0), { ev: 'blur' }); add(find('top', 40)); add(find('up', 40), { ev: 'dim' }); add(find('up', 60));
-    add(find('down', 60)); add(find('down', 40)); add(find('chin', 50)); add(find('chin', 25));
-    W.push({ az: 0, el: -38, d: 'far', st: null, hold: 1.2 });                               // drifted too far back
-    add(find('chin', 0), { ev: 'mouth' }); add(find('chin', -25)); add(find('chin', -50)); add(find('down', -40)); add(find('down', -60));
+    go(0, 0, { hold: .3 });
+    for (const [r, n] of [[17, 18], [36, 24]]) for (let i = 0; i <= n; i++) { const th = (90 + i * 360 / n) * DEG; go(Math.round(r * Math.cos(th)), Math.round(r * Math.sin(th)), i === 7 && r === 17 ? { ev: 'blink' } : i === 9 && r === 36 ? { ev: 'fast' } : {}); }
+    W.push({ az: 0, el: 0, d: 'norm', st: null, waitStep: 'circle' });
+    for (const sg of [1, -1]) for (const [az, el, ex] of [[40, 0], [62, 0], [84, 0], [72, 30, { ev: 'dim' }], [55, 32], [55, -32], [72, -32], [84, -2], [30, 0]]) go(sg * az, el, ex || {});
+    W.push({ az: 0, el: 0, d: 'norm', st: null, waitStep: 'orbit' });
+    for (const az of [-110, -140, 180, 140, 110]) W.push({ az, el: 5, d: 'norm', st: S.stations.find(x => x.band === 'back' && x.az === az) });
+    W.push({ az: 180, el: 85, d: 'norm', st: S.stations.find(x => x.band === 'crown') });
+    W.push({ az: 0, el: 0, d: 'far', st: null, hold: .8 });                                  // drifted too far back
     W.push({ az: 0, el: 0, d: 'norm', st: null, hold: .3 });
-    add(S.stations.find(s => s.close));
+    const eyes = S.stations.find(x => x.close); W.push({ az: 0, el: 0, d: 'close', st: eyes });
     this.path = W; this.i = 0; this.phase = 'move'; this.segT = 0;
     this.cur = { az: 0, el: 0, d: 2.2, ox: 1 }; this.from = { ...this.cur }; this.evUntil = 0; this.evKind = null; this.arrived = 0;
     this.setSeg();
@@ -1992,15 +1916,10 @@ const DemoProto = {
     return this.last;
   },
   afterFrame(ev, now) {},
-  async grab(bbox, close) {
-    const dpr = this.renderer.getPixelRatio(), [x0, y0, x1, y1] = bbox, k = close ? 1.25 : 1.8;
-    const w = (x1 - x0) * k, h = (y1 - y0) * k * 1.08, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2 - (y1 - y0) * .06;
-    const sx = clamp(cx - w / 2, 0, G.W) * dpr, sy = clamp(cy - h / 2, 0, G.H) * dpr, sw = Math.min(w * dpr, this.cv.width - sx), sh = Math.min(h * dpr, this.cv.height - sy);
-    const c = document.createElement('canvas'); c.width = Math.max(2, Math.round(sw)); c.height = Math.max(2, Math.round(sh));
-    const cx2 = c.getContext('2d'); cx2.fillStyle = '#16262a'; cx2.fillRect(0, 0, c.width, c.height);
-    cx2.drawImage(this.cv, sx, sy, sw, sh, 0, 0, c.width, c.height);
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
-    return { blob, w: c.width, h: c.height };
+  async grab() {               // the whole frame, as the live camera does
+    const c = document.createElement('canvas'); c.width = this.cv.width; c.height = this.cv.height;
+    c.getContext('2d').drawImage(this.cv, 0, 0);
+    return { blob: await new Promise(r => c.toBlob(r, 'image/jpeg', .9)), w: c.width, h: c.height };
   },
   dispose() { this.cv.style.filter = ''; try { this.renderer.dispose(); this.mesh.material.dispose(); this.mesh.geometry.dispose(); } catch (e) {} },
 };
@@ -2231,6 +2150,6 @@ $('#dBack').onclick = () => show('viewer');
 $('#dNew').onclick = () => { Proc.reset(); Viewer.teardown(); $('#consent').checked = false; $('#startBtn').disabled = true; show('start'); };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'live' && !$('#scr-camera').hidden) { /* the browser pauses the track itself */ } });
-window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose, zipStore, matchStation, applyMode, stepShort, stationDist };
+window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose, zipStore, cellOf, stepState, nearestEmpty, coverageGuide, stationDist };
 </script>
 </body></html>
