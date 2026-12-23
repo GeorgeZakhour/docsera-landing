@@ -686,7 +686,9 @@ function stepState(s, quiet) {
   if (s.k === 'eyes') return '';
   if (n === N && quiet >= SETTLE_MS) return 'settled';
   if (n >= N * .8 && quiet >= SETTLE_MS && s.k !== 'back') return 'settled';     // behind the head the crown is its own move
-  if (n > 0 && quiet >= STALL_MS) return 'stalled';
+  // a long pause ends the step only once half of it is filled (2026-12-23 trial: the circle closed after ONE frame,
+  // the scan then sent him round it again); below half the button waits for him, with no countdown
+  if (n >= N * .5 && quiet >= STALL_MS) return 'stalled';
   return '';
 }
 
@@ -1395,13 +1397,13 @@ const Capture = {
         const btn = $('#skipBtn'), st = stepState(s, this.quiet), started = stepDone(s) > 0 || s.bonus.some(x => x.done);
         if (st === 'full' || st === 'settled' || st === 'stalled') this.completeStep(false);
         else {
-          const autoAt = stepDone(s) >= s.order.length * .8 ? SETTLE_MS : STALL_MS;
+          const autoAt = stepDone(s) >= s.order.length * .8 ? SETTLE_MS : stepDone(s) >= s.order.length * .5 ? STALL_MS : 0;
           const show = started ? this.quiet > 2000 : (now - (this.stepT0 || now) > 10000);
           if (btn.hidden === show) btn.hidden = !show;
           if (show) {
             const label = started ? 'الخطوة التالية' : 'تخطَّ هذه الخطوة';
             if (btn.dataset.l !== label) { btn.dataset.l = label; btn.querySelector('span').textContent = label; btn.classList.toggle('next', started); }
-            btn.style.setProperty('--p', started ? (clamp((this.quiet - 2000) / (autoAt - 2000), 0, 1) * 100).toFixed(1) + '%' : '0%');
+            btn.style.setProperty('--p', started && autoAt ? (clamp((this.quiet - 2000) / (autoAt - 2000), 0, 1) * 100).toFixed(1) + '%' : '0%');
           }
         }
         // say the line out loud once it has held for a moment (the doctor is looking at the patient, not the screen)
