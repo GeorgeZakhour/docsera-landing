@@ -975,6 +975,29 @@ function stationDist(s, p) {
 // how far apart two real shots are (no station rules: the plain angle)
 const poseGap = (a, b) => Math.hypot(wrapDeg(a.az - b.az) * .9, a.el - b.el);
 const faceShot = sh => sh && sh.pose && !sh.close && !sh.back;
+// who moved between a kept frame and this view: the phone (its sensors turned with the view) or the head (they did not)
+function whoMoved(prev, pose) {
+  if (S.mode !== 'live') return 'phone';
+  if (!Motion.ok || !prev || !prev.sens || !prev.pose || !pose) return 'unknown';
+  const dv = poseGap(prev.pose, pose), dp = Math.hypot(wrapDeg(Motion.h - prev.sens.h), Motion.pd - prev.sens.pd);
+  return dv < 4 ? 'unknown' : dp >= dv * .5 ? 'phone' : 'head';
+}
+// a view reached by turning the head is not kept (2026-12-23 trial: those frames did not fit the others); after
+// HEAD_GRACE of it he has settled in a new position: kept again, flagged «head» for the server. Never a dead end.
+const HEAD_GRACE = 6000;
+function headTurned(pose) {
+  const now = performance.now();
+  if (whoMoved(S.shots[S.shots.length - 1], pose) !== 'head') { S.headT = 0; return false; }
+  if (!S.headT) S.headT = now;
+  return now - S.headT < HEAD_GRACE;
+}
+/* The light, measured on real frames (2026-12-24): in the good scan the darker half of the face was >= .80 of the
+   brighter one and the room at most 1.2x the face; in the bad one .47 and 2.5x. */
+function lightIssue(q, az) {
+  if (q.room && q.room > .45 && q.room > q.bright * 1.7) return S.front ? 'الضوء خلفك — يُرجى الاستدارة نحوه' : 'الضوء خلف المريض — يُرجى أن يقابل الضوء';
+  if (q.even !== undefined && q.even < .65 && Math.abs(az) < 15) return S.front ? 'نصف وجهك في الظل — يُرجى مقابلة الضوء' : 'نصف الوجه في الظل — يُرجى أن يقابل المريض الضوء';
+  return '';
+}
 // no shot already taken (but [exceptId]'s own) within SEP of this pose: every new shot adds a new view
 const shotClear = (pose, exceptId) => S.shots.every(sh => !faceShot(sh) || sh.station === exceptId || poseGap(sh.pose, pose) >= SPACING);
 const shotOf = st => S.shots.find(sh => sh.station === st.id);
@@ -1242,7 +1265,9 @@ function evaluate(f) {
   if (q.jaw > .3) return issue('warn', S.front ? 'يُرجى إبقاء فمك مغلقًا' : 'يُرجى أن يبقى فم المريض مغلقًا');
   if (s && s.k === 'prep') {
     if (Math.abs(f.pose.az) > 15 || Math.abs(f.pose.el) > 15) { out.level = 'neutral'; out.note = 'قابِل الوجه مباشرة'; return out; }
-    out.level = 'ready'; out.note = 'ممتاز: المسافة والإضاءة مناسبتان'; out.guide = 'ثبات لحظة…'; return out;
+    const li = lightIssue(q, f.pose.az);
+    if (li && !S.hold) { if (!S.lightT) S.lightT = performance.now(); if (performance.now() - S.lightT < 8000) return issue('warn', li); }
+    out.level = 'ready'; out.note = li ? 'يمكن المتابعة، وإضاءة أفضل تعطي نموذجًا أدق' : 'ممتاز: المسافة والإضاءة مناسبتان'; out.guide = 'ثبات لحظة…'; return out;
   }
   if (S.hold) { out.level = 'neutral'; out.note = ''; return out; }
   if (eyesStep) {
@@ -1253,9 +1278,10 @@ function evaluate(f) {
     out.level = 'neutral'; out.note = 'التُقطت العينان'; return out;
   }
   const cell = cellOf(f.pose);
+  if (cell && shotClear(f.pose) && headTurned(f.pose)) return issue('warn', S.front ? 'يُرجى تثبيت رأسك وتحريك الهاتف' : 'يُرجى أن يبقى رأس المريض ثابتًا');
   if (cell && shotClear(f.pose) && S.shots.length < MAX_SHOTS) { out.match = cell; out.level = 'ready'; out.note = 'تابع بهدوء'; return out; }
   out.level = 'neutral';
-  const lit = q.bright < .24 ? (Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'إضاءة أقوى تعطي نموذجًا أدق') : '';
+  const lit = lightIssue(q, f.pose.az) || (q.bright < .24 ? (Capture.torchAvail && !Capture.torchOn ? 'الإضاءة ضعيفة — شغّل ضوء الهاتف ⚡' : 'إضاءة أقوى تعطي نموذجًا أدق') : '');
   out.note = lit || 'تابع بهدوء';
   return out;
 }
@@ -1267,7 +1293,7 @@ const Capture = {
   async begin(mode) {
     this.stop();
     S.mode = mode; S.stations = buildStations(); S.shots.forEach(s => URL.revokeObjectURL(s.url)); S.shots = []; S.t0 = 0; S.tFirst = 0; S.captureSecs = 0;
-    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = []; this.quiet = 0; this.lastNewT = 0;
+    S.steps = buildSteps(S.stations); S.si = 0; S.hold = true; S.trail = []; this.quiet = 0; this.lastNewT = 0; S.headT = 0; S.lightT = 0; S.fillAsked = false; S.fill = false;
     $('#skipBtn').hidden = true; $('#camVoice').hidden = !(Voice.have && Voice.have.size); $('#stepDone').classList.remove('show');
     Proc.reset();
     $('#strip').innerHTML = '<span class="empty">الصور الملتقطة تظهر هنا</span>';
@@ -1467,13 +1493,8 @@ const Capture = {
     if (!S.tFirst) S.tFirst = now;
     if (fresh) { this.lastNewT = now; tick(st.close ? 1 : .55); try { navigator.vibrate?.(st.close ? 28 : 12); } catch (e) {} }
     if (st.close) { const fl = $('#flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go'); }
-    // who moved since the last frame: the phone (its sensors turned with the view) or the head (they did not)
     const sens = Motion.ok && S.mode === 'live' ? { h: Motion.h, pd: Motion.pd } : null, prev = S.shots[S.shots.length - 1];
-    let moved = S.mode === 'live' ? 'unknown' : 'phone';
-    if (sens && prev && prev.sens && prev.pose && pose) {
-      const dv = poseGap(prev.pose, pose), dp = Math.hypot(wrapDeg(sens.h - prev.sens.h), sens.pd - prev.sens.pd);
-      if (dv >= 4) moved = dp >= dv * .5 ? 'phone' : 'head';
-    }
+    const moved = whoMoved(prev, pose); S.headT = 0;
     const shot = { station: st.id, band: st.band, blob: null, url: '', score: f?.q?.score ?? 1, close: !!st.close, back: isBack(st),
       pose: pose ? { az: +pose.az.toFixed(1), el: +pose.el.toFixed(1) } : null, sens, moved, t: Math.round(now - (S.t0 || now)), step: stepNow()?.k || '' };
     S.shots.push(shot);
@@ -1497,6 +1518,7 @@ const Capture = {
     clearTimeout(this.stepT);
     this.stepT = setTimeout(() => {
       if ($('#scr-camera').hidden) return;
+      if (S.fill) { S.fill = false; this.allDone(); return; }                    // the extra pass goes straight to the end
       S.si++;
       this.updateCounters();
       if (!S.steps[S.si]) { this.allDone(); return; }
@@ -1569,7 +1591,26 @@ const Capture = {
     let eta = 0; steps.forEach((st, k) => { if (k < S.si || !st.order.length || st.optional) return; eta += st.secs * (1 - stepDone(st) / st.order.length); });
     $('#eta').innerHTML = eta > 1 ? `متبقٍ نحو <b>${fmtDur(eta)}</b>` : '<b>اكتمل التصوير</b>';
   },
+  // the quarter of the face ring (up / down / right / left) seen from fewest places, when it is less than half full
+  thinSide() {
+    const by = { right: 0, up: 3, left: 6, down: 9 }; let worst = null, wn = 3;
+    for (const [name, c] of Object.entries(by)) {
+      const n = S.stations.filter(x => x.band === 'ring' && x.ring && x.done && [c, (c + 1) % 12, (c + 11) % 12].includes(x.k)).length;
+      if (n < wn) { wn = n; worst = name; }
+    }
+    if (!worst) return '';
+    const k = by[worst], c = S.stations.find(x => x.band === 'ring' && x.ring === 2 && x.k === k), d = phoneDir(c.az, c.el);
+    return Math.abs(d.y) > Math.abs(d.x) ? (d.y < 0 ? 'الأعلى' : 'الأسفل') : (d.x > 0 ? 'اليمين' : 'اليسار');
+  },
   allDone() {
+    const thin = this.canFinish() && !S.fillAsked && S.mode === 'live' ? this.thinSide() : '';
+    if (thin) {
+      S.fillAsked = true; S.hold = true;
+      const o = this.overlay(`<div class="ov-card"><h3>جهة واحدة تحتاج لقطات أكثر</h3><p>اللقطات من جهة ${thin} قليلة. مرّر الهاتف ببطء نحو ${thin}، والرأس ثابت.</p><button class="btn primary" id="ovFill">إكمال الجهة</button><button class="btn ghost" id="ovEnough">متابعة كما هي</button></div>`);
+      o.querySelector('#ovFill').onclick = () => { o.hidden = true; S.si = 1; S.fill = true; S.hold = false; this.stepT0 = performance.now() + 6000; this.lastNewT = 0; this.updateCounters(); };   // 6 s to get there before the pause rule counts
+      o.querySelector('#ovEnough').onclick = () => { o.hidden = true; this.allDone(); };
+      return;
+    }
     S.hold = true; S.si = S.steps.length; this.updateCounters();
     if (!this.canFinish()) {                                                     // the face ring too thin to build from: one way back
       const o = this.overlay(`<div class="ov-card"><h3>الوجه يحتاج دائرة أخرى</h3><p>امتلأ ${ar(Math.round(S.stations.filter(x => x.band === 'ring' && x.done).length / 25 * 100))}٪ من حلقة الوجه. دائرة بطيئة أخرى تكفي ليُبنى الرأس بدقة.</p><button class="btn primary" id="ovMore">دائرة أخرى</button></div>`);
@@ -1732,7 +1773,18 @@ class VideoSource {
     const bl = bs.eyeBlinkLeft || 0, br = bs.eyeBlinkRight || 0;
     const eyesClosed = Math.abs(this.az) < 28 ? (bl + br) / 2 > .5 : Math.min(bl, br) > .55;
     const bright = sum / (N * N) / 255;
-    const q = { bright, clip: clip / (N * N), sharpOk, motion: this.motion, eyesClosed, jaw: bs.jawOpen || 0, score: clamp(lapVar / Math.max(1, this.sharpRef), .5, 1) };
+    let hl = 0, hr = 0; for (let y = 0; y < N; y++) for (let x = 0; x < 50; x++) { hl += g[y * N + x]; hr += g[y * N + N - 1 - x]; }
+    const even = Math.min(hl, hr) / Math.max(1, hl, hr);
+    if (!this.roomT || ts - this.roomT > 400) {                                   // the room round the head, twice a second
+      this.roomT = ts; const rw = 36, rh = 64, fhh = ry1 - ry0; this.qc.drawImage(v, 0, 0, rw, rh);
+      const rd = this.qc.getImageData(0, 0, rw, rh).data; let a = 0, n = 0;
+      for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+        const X = (x + .5) / rw * vw, Y = (y + .5) / rh * vh; if (X > rx0 && X < rx1 && Y > ry0 - .25 * fhh && Y < ry1) continue;
+        const i = (y * rw + x) * 4; a += .299 * rd[i] + .587 * rd[i + 1] + .114 * rd[i + 2]; n++;
+      }
+      this.room = n > 200 ? a / n / 255 : 0;
+    }
+    const q = { bright, even, room: this.room, clip: clip / (N * N), sharpOk, motion: this.motion, eyesClosed, jaw: bs.jawOpen || 0, score: clamp(lapVar / Math.max(1, this.sharpRef), .5, 1) };
     this.raw = [rx0, ry0, rx1, ry1];
     this.last = { found: true, pts: P, vis: null, bbox, inFrame, pose: calibratePose(this.az, this.el), raw: { az: this.az, el: this.el }, q };
     return this.last;
@@ -2152,6 +2204,6 @@ $('#dBack').onclick = () => show('viewer');
 $('#dNew').onclick = () => { Proc.reset(); Viewer.teardown(); $('#consent').checked = false; $('#startBtn').disabled = true; show('start'); };
 
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.mode === 'live' && !$('#scr-camera').hidden) { /* the browser pauses the track itself */ } });
-window.__proto = { S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose, zipStore, cellOf, stepState, nearestEmpty, coverageGuide, stationDist };
+window.__proto = { lightIssue, headTurned, whoMoved, S, Proc, Viewer, Capture, show, Tracker, VideoSource, G, Voice, Motion, evaluate, sensorPose, zipStore, cellOf, stepState, nearestEmpty, coverageGuide, stationDist };
 </script>
 </body></html>
