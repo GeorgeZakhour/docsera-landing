@@ -63,7 +63,9 @@ jobs:
           grep -q 'application/ld+json' doctor.html
           grep -q 'id="entity-data"' doctor.html
           ! grep -q 'data-state="not-found"' doctor.html
+          # a centre, when there is one (a doctor's own clinic record is not a centre and has no page)
           path=$(grep -o '<loc>https://docsera.app/center/[^<]*' profiles.xml | head -1 | sed 's|<loc>https://docsera.app||')
-          test -n "$path"
-          curl -fsS "$B$path" | grep -q "<link rel=\"canonical\" href=\"https://docsera.app$path\">"
+          if [ -n "$path" ]; then
+            curl -fsS "$B$path" | grep -q "<link rel=\"canonical\" href=\"https://docsera.app$path\">"
+          fi
           echo "image serves the site and the profile pages"

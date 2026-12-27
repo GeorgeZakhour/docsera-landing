@@ -223,16 +223,33 @@ export const mapsUrl = (p: { lat: number; lng: number }) => `https://www.google.
 /** «أ، ب، وج». */
 export const listed = (parts: string[]) => (parts.length < 2 ? parts.join('') : parts.slice(0, -1).join('، ') + '، و' + parts[parts.length - 1]);
 
+/**
+ * A `centers` row of type `solo` is a doctor's own clinic record, not a centre. The app
+ * lists it nowhere (its search leaves `solo` out): the doctor's page IS that clinic's
+ * page. So it gets no page of its own for search engines and no line in the sitemap.
+ */
+export const isOwnClinic = (c: any): boolean => clean(c?.type) === 'solo';
+
+/**
+ * The clinic's name when it says something the doctor's name does not («Smile AK», not
+ * «عيادة الدكتور سامر عطالله»): the name a patient may search for instead of the doctor's.
+ */
+export function clinicBrand(d: any): string {
+	const clinic = doctorPlace(d).clinic, last = clean(d.last_name);
+	return clinic && !(last && clinic.includes(last)) ? clinic : '';
+}
+
 export function doctorHeadText(d: any): { title: string; description: string } {
 	const shown = doctorFullName(d) || 'طبيب', spec = doctorSpecialty(d), place = doctorPlace(d);
-	const what = [spec, place.city].filter(Boolean).join('، ');
+	const brand = clinicBrand(d);
+	const what = [spec, brand, place.city].filter(Boolean).join('، ');
 	const has = [
 		place.address && 'العنوان',
 		hasHours(d.opening_hours) && 'ساعات العمل',
 		serviceTitles(d.offered_services).length > 0 && 'الخدمات المقدمة',
 		d.is_bookable_subscription === true && 'حجز المواعيد',
 	].filter(Boolean) as string[];
-	const lead = `ملف ${shown} على DocSera` + (spec ? ` — ${spec}` : '') + (place.city ? ` في ${place.city}` : '');
+	const lead = `ملف ${shown} على DocSera` + (spec ? ` — ${spec}` : '') + (place.city ? ` في ${place.city}` : '') + (brand ? ` (${brand})` : '');
 	return { title: `${shown}${what ? ` — ${what}` : ''} | DocSera`, description: has.length ? `${lead}: ${listed(has)}.` : `${lead}.` };
 }
 

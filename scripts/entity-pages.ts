@@ -24,6 +24,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import path from 'node:path';
 import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config/supabase-public.ts';
 import { ID_RE, centerPage, doctorPage, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
+import { isOwnClinic } from '../src/scripts/site/profile-data.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes('--' + name);
@@ -124,7 +125,9 @@ async function main(): Promise<number> {
 	]);
 	// An id becomes a file name and a link: anything but the safe alphabet is left out.
 	const doctors = allDoctors.filter((d) => ID_RE.test(String(d.public_token || '')));
-	const centers = allCenters.filter((c) => ID_RE.test(String(c.id || '')) && c.is_active !== false);
+	// A doctor's own clinic record (`solo`) is not a centre: the app lists it nowhere, and
+	// the doctor's page is its page. /center/<its id> keeps answering the plain shell.
+	const centers = allCenters.filter((c) => ID_RE.test(String(c.id || '')) && c.is_active !== false && !isOwnClinic(c));
 	const teams = teamsByCenter(links, doctors);
 
 	await mkdir(path.join(out, 'doctor'), { recursive: true });
@@ -149,7 +152,7 @@ async function main(): Promise<number> {
 	// profile leaving at once: nothing is removed on it.
 	let removed = 0;
 	if (doctors.length) removed += await prune(path.join(out, 'doctor'), kept.doctor);
-	if (centers.length) removed += await prune(path.join(out, 'center'), kept.center);
+	if (allCenters.length) removed += await prune(path.join(out, 'center'), kept.center);
 	if (doctors.length || centers.length) {
 		if (await put(path.join(out, 'sitemap-profiles.xml'), profilesSitemap(doctors, centers))) changed++;
 	}

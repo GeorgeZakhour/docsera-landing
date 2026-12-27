@@ -17,7 +17,7 @@
 // `npm test` and the image build both run these edits against the real shells.
 import {
 	BIO_CLAMP, CENTER_PLACEHOLDER, SERVICES_SHOWN, bioText, centerAddress, centerHours, centerImageUrl, centerName,
-	centerHeadText, centerNameFontSize, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
+	centerHeadText, centerNameFontSize, clinicBrand, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
 	isPhysician, languageNames, mapPoint, mapsUrl, nameFontSize, parsed, placeholderFor, serviceTitles, stringList,
 	weekLines,
 } from './site/profile-data.ts';
@@ -203,6 +203,7 @@ export function doctorHead(d: Row, o: Options): Head {
 					'@type': isDental(d) ? 'Dentist' : isPhysician(d) ? 'Physician' : 'MedicalBusiness',
 					'@id': url + '#provider',
 					name: shown,
+					alternateName: clinicBrand(d) || undefined,
 					url,
 					image: photo || undefined,
 					description: bio ? cut(bio, 300) : description,

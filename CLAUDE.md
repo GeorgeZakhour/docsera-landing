@@ -104,6 +104,13 @@ could be indexed. `/pro` and `/pro/day` declared the home page too.
   does not exist `noindex`. `public/sitemap.xml` (hand-kept) uses the same slashed
   addresses; `robots.txt` names both sitemaps. `public/llms.txt` describes DocSera for AI
   assistants: keep it to what the site itself says.
+- **A `centers` row of type `solo` is a doctor's own clinic record, not a centre**
+  (`isOwnClinic`): every solo doctor has one, and the app's search leaves it out. It gets
+  no generated page and no sitemap line; `/center/<its id>` keeps answering the shell
+  (links and QR codes work) and the script marks it `noindex`. Its name reaches search
+  through the doctor's page instead (`clinicBrand`: in the title, the description and
+  `alternateName`, when it is not just the doctor's own name). The first version listed
+  13 such records as «centres», five of them of doctors the app does not show (2026-12-27).
 - A centre's team tiles are links to the doctors' own pages (`teamTile` in the generator
   and `renderTeam` in `center.astro` draw the same markup).
 - Preview with the real server and no image build: `npm run build`, then

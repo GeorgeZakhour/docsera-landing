@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TemplateError, centerPage, doctorHead, doctorPage, profilesSitemap, teamsByCenter } from './entity-pages.ts';
-import { centerHeadText, doctorHeadText } from './site/profile-data.ts';
+import { centerHeadText, clinicBrand, doctorHeadText, isOwnClinic } from './site/profile-data.ts';
 
 const o = { api: 'https://api.example' };
 const HEAD = '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><meta name="description" content="generic"><meta property="og:title" content="generic"><meta name="twitter:card" content="summary_large_image"><title>generic</title></head>';
@@ -130,4 +130,22 @@ test('the sitemap names every profile once, with its last change', () => {
 	const xml = profilesSitemap([{ ...doctor, last_updated: '2026-10-26T09:03:38+00:00' }], [{ id: 'c-1', updated_at: null }]);
 	assert.match(xml, /<url><loc>https:\/\/docsera\.app\/doctor\/TOKEN123<\/loc><lastmod>2026-10-26<\/lastmod><\/url>/);
 	assert.match(xml, /<url><loc>https:\/\/docsera\.app\/center\/c-1<\/loc><\/url>/);
+});
+
+test('a clinic name that is not the doctor\'s own name is searchable on his page', () => {
+	const d = { ...doctor, clinic: 'Smile Dent' };
+	assert.equal(clinicBrand(d), 'Smile Dent');
+	assert.equal(doctorHeadText(d).title, 'د. سامي النجار — طب الأسنان، Smile Dent، دمشق | DocSera');
+	assert.ok(doctorHeadText(d).description.startsWith('ملف د. سامي النجار على DocSera — طب الأسنان في دمشق (Smile Dent): '));
+	assert.equal(doctorHead(d, o).ld['@graph'][0].alternateName, 'Smile Dent');
+	// «عيادة النجار» adds nothing to «د. سامي النجار»
+	assert.equal(clinicBrand(doctor), '');
+	assert.equal(doctorHeadText(doctor).title, 'د. سامي النجار — طب الأسنان، دمشق | DocSera');
+	assert.ok(!('alternateName' in doctorHead(doctor, o).ld['@graph'][0]));
+});
+
+test('a doctor\'s own clinic record is not a centre', () => {
+	assert.equal(isOwnClinic({ type: 'solo' }), true);
+	assert.equal(isOwnClinic({ type: 'medical_center' }), false);
+	assert.equal(isOwnClinic({}), false);
 });

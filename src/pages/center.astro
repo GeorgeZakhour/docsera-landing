@@ -199,7 +199,7 @@ const I = {
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
 	import { byData, embeddedEntity, markNotIndexable, parsed, placeholderFor, renderBio, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showChip, showSec, startCard, stringList, wireSheet } from '../scripts/site/profile-card';
-	import { CENTER_PLACEHOLDER, centerAddress, centerHeadText, centerHours, centerImageUrl, centerName, centerNameFontSize, centerTypeLabel, doctorFullName, doctorPhotoUrl } from '../scripts/site/profile-data.ts';
+	import { CENTER_PLACEHOLDER, centerAddress, centerHeadText, centerHours, centerImageUrl, centerName, centerNameFontSize, centerTypeLabel, doctorFullName, doctorPhotoUrl, isOwnClinic } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional centre at /center/?preview=1. The flag exists only in
 	// the untracked .env.local, so a production build drops this path entirely.
@@ -349,6 +349,17 @@ const I = {
 		byData('center-offline').hidden = state !== 'offline';
 	}
 
+	// A doctor's own clinic record is opened by its link or QR like any centre, but it is
+	// not a page for search engines: the doctor's page is. Title only, and `noindex`.
+	function head(c: any, team: any[]) {
+		if (isOwnClinic(c)) {
+			document.title = centerHeadText(c, team).title;
+			markNotIndexable();
+			return;
+		}
+		setHead({ ...centerHeadText(c, team), path: '/center/' + centerId });
+	}
+
 	function renderCenter(c: any) {
 		drawn = c;
 		const name = centerName(c);
@@ -358,7 +369,7 @@ const I = {
 		nameEl.style.setProperty('--fs', String(centerNameFontSize(name)));
 		byData('hx-name').textContent = name;
 		byData('cd-back-name').textContent = name;
-		setHead({ ...centerHeadText(c, drawnTeam || []), path: '/center/' + centerId });
+		head(c, drawnTeam || []);
 
 		const label = centerTypeLabel(c);
 		byData('center-type').textContent = label;
@@ -429,7 +440,7 @@ const I = {
 
 	function renderTeam(team: any[], c: any) {
 		drawnTeam = team;
-		setHead({ ...centerHeadText(c, team), path: '/center/' + centerId });
+		head(c, team);
 		const faces = byData('center-faces');
 		faces.hidden = team.length === 0;
 		byData('center-open').hidden = team.length > 0;
