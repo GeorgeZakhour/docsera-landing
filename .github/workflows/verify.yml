@@ -1,0 +1,69 @@
+name: Verify the image (no push)
+
+# Every branch but main: run the tests, build the real image, start it and ask it for
+# pages, so a branch is known to build and serve before it is merged. main has its own
+# workflow (docker.yml), which builds and pushes the image the site runs.
+on:
+  push:
+    branches-ignore:
+      - main
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tests
+        run: |
+          npm install
+          npm test
+
+      # same reason as docker.yml: the base images are public, pull them anonymously
+      - name: Forget Docker Hub credentials
+        run: docker logout || true
+
+      - name: Build the image
+        run: docker build -t landing-verify .
+
+      - name: Start it and ask for pages
+        run: |
+          docker run -d --name site -p 8080:80 landing-verify
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz.html >/dev/null 2>&1 && break; sleep 1; done
+          B=http://127.0.0.1:8080
+          code() { curl -s -o /dev/null -w '%{http_code}' "$B$1"; }
+          docker logs site 2>&1 | grep -i 'entity' || true
+
+          test "$(code /)" = 200
+          test "$(code /download/)" = 200
+          test "$(code /nothing-here)" = 404
+          # the generated files are reached only through /doctor/… and /center/…
+          test "$(code /_gen/sitemap-profiles.xml)" = 404
+          # the plain shell answers any well-formed id, with no canonical of its own
+          curl -fsS "$B/doctor/zzzzzzzz" > shell.html
+          grep -q 'ملف الطبيب' shell.html
+          ! grep -q 'rel="canonical"' shell.html
+
+          # a real profile, taken from the image's own sitemap of profiles
+          curl -fsS "$B/sitemap-profiles.xml" > profiles.xml
+          path=$(grep -o '<loc>https://docsera.app/doctor/[^<]*' profiles.xml | head -1 | sed 's|<loc>https://docsera.app||')
+          test -n "$path"
+          curl -fsS "$B$path" > doctor.html
+          grep -q "<link rel=\"canonical\" href=\"https://docsera.app$path\">" doctor.html
+          grep -q 'application/ld+json' doctor.html
+          grep -q 'id="entity-data"' doctor.html
+          ! grep -q 'data-state="not-found"' doctor.html
+          path=$(grep -o '<loc>https://docsera.app/center/[^<]*' profiles.xml | head -1 | sed 's|<loc>https://docsera.app||')
+          test -n "$path"
+          curl -fsS "$B$path" | grep -q "<link rel=\"canonical\" href=\"https://docsera.app$path\">"
+          echo "image serves the site and the profile pages"
