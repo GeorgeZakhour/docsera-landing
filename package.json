@@ -10,6 +10,9 @@
     "astro": "astro",
     "test": "node --test \"src/scripts/*.test.ts\""
   },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  },
   "dependencies": {
     "astro": "^5.16.6",
     "qrcode-generator": "^2.0.4"
