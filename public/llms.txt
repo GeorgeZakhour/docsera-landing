@@ -1,0 +1,36 @@
+# DocSera (دوكسيرا)
+
+> DocSera is a Syrian digital healthcare platform. Patients use the DocSera app to keep their medical file, get medication reminders, find doctors and book appointments, and message their clinic. Doctors, specialists and medical centres run their practice with DocSera Pro. The service is Arabic-first and built for Syria.
+
+دوكسيرا منصة سورية للرعاية الصحية الرقمية: تطبيق للمرضى يجمع الملف الطبي وتذكير الأدوية وحجز المواعيد والتواصل مع العيادة، وDocSera Pro لإدارة العيادات والمراكز الطبية.
+
+Key facts:
+
+- The patient app is free, on the App Store and Google Play, and also runs in the browser at https://my.docsera.app with the same account.
+- What a patient does in the app: searches for a doctor or a medical centre by specialty and area, books and manages appointments, keeps a health record for themselves and their family members, receives visit reports and documents from their doctors, sets medication reminders («روتيني», which work without an internet connection), and messages their clinic to organise appointments.
+- The medical record belongs to the patient. Booking an appointment does not open the patient's file to the doctor: the patient gives the doctor a one-time code, and can withdraw that access at any time.
+- Medical data is stored on DocSera's servers inside Syria, and is encrypted.
+- DocSera does not give medical advice or opinions. Medical decisions stay with the doctor.
+- Every public doctor and medical centre on DocSera has a profile page (address, working hours, services, booking) at https://docsera.app/doctor/<id> or https://docsera.app/center/<id>. The current list is in https://docsera.app/sitemap-profiles.xml.
+- DocSera Pro is the app for doctors, specialists and medical centres: appointments and waiting room, patient files, medical reports and prescriptions, a dental chart, billing, and a team with roles.
+
+## The patient app
+
+- [DocSera](https://docsera.app/): what the app is, in Arabic
+- [About the app](https://docsera.app/features/): a guided tour of every part of the app
+- [Download](https://docsera.app/download/): App Store, Google Play, and the web app
+- [Help centre](https://docsera.app/help/): step-by-step guides for the account, appointments, the health record, family members, medication reminders, messages and privacy
+
+## Doctors and medical centres
+
+- [DocSera Pro](https://docsera.app/pro/): the practice-management app
+- [Join DocSera Pro](https://docsera.app/pro/join/): the request form for doctors, specialists and centre owners
+- [Public profiles](https://docsera.app/sitemap-profiles.xml): every doctor and centre with a public page
+
+## About
+
+- [About DocSera](https://docsera.app/about/): why it was built and what it believes in
+- [Privacy policy](https://docsera.app/privacy-policy/)
+- [Terms of service](https://docsera.app/terms-of-service/)
+- [Medical disclaimer](https://docsera.app/medical-disclaimer/)
+- [Careers](https://docsera.app/careers/)

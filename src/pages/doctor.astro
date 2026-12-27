@@ -37,7 +37,7 @@ const I = {
 };
 ---
 
-<Layout title="DocSera — ملف الطبيب" appBanner="entity" appBar={false}>
+<Layout title="DocSera — ملف الطبيب" canonical={false} appBanner="entity" appBar={false}>
 	<SiteHeader />
 
 	<main class="dp">
@@ -176,7 +176,8 @@ const I = {
 <script>
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
-	import { byData, isPhysician, placeholderFor, renderBio, renderHours, renderLanguages, renderServices, revealCards, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
+	import { byData, embeddedEntity, markNotIndexable, placeholderFor, renderBio, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
+	import { doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, doctorTags, nameFontSize } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional doctor at /doctor/?preview=1. The flag exists only in
 	// the untracked .env.local, so a production build drops this path entirely.
@@ -193,31 +194,45 @@ const I = {
 	// Same constraint the deep-link handler in the patient app uses
 	// (services/navigation/deep_link_service.dart): alnum + - + _,
 	// max 64 chars. Reject anything else as malformed.
-	if (!/^[A-Za-z0-9_-]{1,64}$/.test(token)) {
-		showState('invalid');
-	} else {
-		// Anonymous scan counter: counts landing opens even when the
-		// visitor never installs the app.
-		if (!demo) {
-			fireBeacon('doctor_qr_scanned', 'reach', 'ds_beacon_doctor_' + token, {
-				token: token,
-				source: attributionSource(),
-				surface: 'landing',
-			});
+	// A page the generator wrote for this doctor (scripts/entity-pages.ts) carries his row:
+	// it is drawn at once, and the request below only brings it up to date.
+	const pre = demo ? null : embeddedEntity<{ doctor: any }>()?.doctor || null;
+	let drawn: any = null;
+
+	// Runs last (see the end of this script): drawing a profile the page already carries
+	// uses constants declared further down.
+	function start() {
+		if (!/^[A-Za-z0-9_-]{1,64}$/.test(token)) {
+			showState('invalid');
+			markNotIndexable();
+		} else {
+			// Anonymous scan counter: counts landing opens even when the
+			// visitor never installs the app.
+			if (!demo) {
+				fireBeacon('doctor_qr_scanned', 'reach', 'ds_beacon_doctor_' + token, {
+					token: token,
+					source: attributionSource(),
+					surface: 'landing',
+				});
+			}
+			// Buttons first, profile second.
+			initEntityCta('doctor', token);
+			showState('doctor');
+			const web = document.querySelector<HTMLAnchorElement>('[data-entity-cta] [data-webapp-link]');
+			if (web) (byData('hx-web') as HTMLAnchorElement).href = web.href;
+			wireSheet();
+			startCard();
+			byData('doctor-retry').addEventListener('click', () => fetchDoctor(token));
+			if (pre) renderDoctor(pre);
+			fetchDoctor(token);
 		}
-		// Buttons first, profile second.
-		initEntityCta('doctor', token);
-		showState('doctor');
-		const web = document.querySelector<HTMLAnchorElement>('[data-entity-cta] [data-webapp-link]');
-		if (web) (byData('hx-web') as HTMLAnchorElement).href = web.href;
-		wireSheet();
-		startCard();
-		byData('doctor-retry').addEventListener('click', () => fetchDoctor(token));
-		fetchDoctor(token);
 	}
 
 	function fetchDoctor(token: string) {
-		setCardState('loading');
+		// With the profile already on the page, the request is silent: no skeleton while
+		// it runs, and no «تعذّر التحميل» when it fails.
+		const quiet = !!drawn;
+		if (!quiet) setCardState('loading');
 
 		if (import.meta.env.PUBLIC_DOCTOR_PREVIEW === '1' && demo) {
 			import('../data/doctorPreview').then((m) => window.setTimeout(() => renderDoctor(m.DOCTOR_PREVIEW), 420));
@@ -251,17 +266,20 @@ const I = {
 			})
 			.then((rows: any[]) => {
 				if (!Array.isArray(rows) || rows.length === 0) {
-					// The server answered and there is no such doctor.
-					showState('not-found');
+					// The server answered and there is no such doctor. A page written
+					// for him a few minutes ago stays as it is until the generator
+					// removes it; either way it is no longer a page to index.
+					markNotIndexable();
+					if (!quiet) showState('not-found');
 					return;
 				}
-				renderDoctor(rows[0]);
+				if (!sameRow(drawn, rows[0])) renderDoctor(rows[0]);
 			})
 			.catch((err) => {
 				// Network failure, timeout or a server error: the token may
 				// well be fine, so keep the CTA usable and say what happened.
 				console.error('[doctor page] fetch failed:', err);
-				setCardState('offline');
+				if (!quiet) setCardState('offline');
 			})
 			.finally(() => window.clearTimeout(timer));
 	}
@@ -275,38 +293,25 @@ const I = {
 	}
 
 	function renderDoctor(d: any) {
-		const titlePart = (d.title || '').trim();
-		const namePart = [d.first_name, d.middle_name, d.last_name]
-			.map((s: any) => (s || '').trim())
-			.filter(Boolean)
-			.join(' ');
-		const fullName = [titlePart, namePart].filter(Boolean).join(' ').trim();
+		drawn = d;
+		const fullName = doctorFullName(d);
 		const shown = fullName || 'طبيب';
 
 		const nameEl = byData('doctor-name');
 		nameEl.textContent = shown;
-		nameEl.style.setProperty('--fs', String(shown.length > 26 ? 23 : shown.length > 19 ? 26 : 31));
+		nameEl.style.setProperty('--fs', String(nameFontSize(shown)));
 		byData('hx-name').textContent = shown;
 		byData('cd-back-name').textContent = shown;
-		document.title = fullName ? (fullName + ' — DocSera') : 'DocSera — ملف الطبيب';
+		setHead({ ...doctorHeadText(d), path: '/doctor/' + token });
 
-		const spec = d.specialty ||
-			(Array.isArray(d.specialties) && d.specialties.length > 0
-				? d.specialties[0]
-				: '');
+		const spec = doctorSpecialty(d), place = doctorPlace(d);
 		byData('doctor-specialty').textContent = spec || 'طبيب';
-		const clinic = (d.clinic || '').trim(), city = (d.address?.city || '').trim();
-		byData('hx-sub').textContent = [spec, [clinic, city].filter(Boolean).join('، ')].filter(Boolean).join(' · ');
+		byData('hx-sub').textContent = [spec, [place.clinic, place.city].filter(Boolean).join('، ')].filter(Boolean).join(' · ');
 
 		// The same three tags, under the same conditions, as the app's profile header.
 		const bookable = d.is_bookable_subscription === true;
-		const verified = d.verification_status === 'verified';
-		byData('doctor-tick').hidden = !verified;
-		renderTags([
-			bookable && d.require_confirmation === false ? ['bolt', 'حجز فوري'] : null,
-			verified ? ['check', isPhysician(d) ? 'طبيب موثّق' : 'مختص موثّق'] : null,
-			bookable && d.messages_enabled === true && d.is_messageable_subscription === true ? ['msg', 'يستقبل الرسائل'] : null,
-		].filter(Boolean) as string[][]);
+		byData('doctor-tick').hidden = d.verification_status !== 'verified';
+		renderTags(doctorTags(d));
 		applyBookable(bookable, shown);
 
 		renderBio(d.profile_description);
@@ -348,35 +353,14 @@ const I = {
 	}
 
 	function renderPlace(d: any) {
-		const clinic = (d.clinic || '').trim(), addr = formatAddress(d.address);
-		byData('doctor-clinic').textContent = clinic || addr;
-		byData('doctor-clinic').hidden = !(clinic || addr);
-		byData('doctor-address-text').textContent = clinic ? addr : '';
-		showSec('place', !!(clinic || addr));
-		const city = (d.address?.city || '').trim();
-		const where = (clinic && city && !clinic.includes(city) ? `${clinic}، ${city}` : clinic || city) || addr;
-		byData('doctor-card-place-t').textContent = where;
-		byData('doctor-card-place').hidden = !where;
+		const place = doctorPlace(d);
+		byData('doctor-clinic').textContent = place.title;
+		byData('doctor-clinic').hidden = !place.title;
+		byData('doctor-address-text').textContent = place.sub;
+		showSec('place', !!place.title);
+		byData('doctor-card-place-t').textContent = place.where;
+		byData('doctor-card-place').hidden = !place.where;
 		setMapLink(d.location);
-	}
-
-	function formatAddress(addr: any): string {
-		if (!addr || typeof addr !== 'object') return '';
-		// «street، zone، city». `street` is what the doctor typed; `neighborhood`
-		// is the search zone he picked for the patient app's area filter — since
-		// Pro doc 140 a required choice from the city's list, or a name he typed
-		// under «أخرى» — so it is printed inside the address, between the street
-		// and the city. It is left out when the street already names it
-		// («شارع القصاع» + «القصاع» prints once) or when it is the city itself;
-		// the city is left out when it equals the street.
-		const street = (addr.street || '').trim();
-		const zone = (addr.neighborhood || '').trim();
-		const city = (addr.city || '').trim();
-		const parts: string[] = [];
-		if (street) parts.push(street);
-		if (zone && !street.includes(zone) && zone !== city) parts.push(zone);
-		if (city && city !== street) parts.push(city);
-		return parts.join('، ');
 	}
 
 	function renderImage(d: any, fullName: string) {
@@ -384,13 +368,16 @@ const I = {
 		const fallback = placeholderFor(d);
 		img.alt = fullName;
 		img.onload = () => img.classList.add('is-loaded');
-		const path = (d.doctor_image || '').trim();
-		if (!path) { img.onerror = null; img.src = fallback; return; }
-		// Preserve slashes in the path (it's typically uuid/profile/file.ext)
-		// while still escaping any unsafe characters within each segment.
-		img.onerror = () => { img.onerror = null; img.src = fallback; };
-		img.src = SUPABASE_URL + '/storage/v1/object/public/doctor/' +
-			path.split('/').map((seg: string) => encodeURIComponent(seg)).join('/');
+		const url = doctorPhotoUrl(SUPABASE_URL, d) || fallback;
+		img.onerror = url === fallback ? null : () => { img.onerror = null; img.src = fallback; };
+		// The generator already put this address on the image: assigning it again would
+		// only start the same download a second time.
+		if (img.getAttribute('src') !== url) img.src = url;
+		else if (img.complete) {
+			// It finished (or failed) before this script ran, so no event is coming.
+			if (img.naturalWidth > 0 || url === fallback) img.classList.add('is-loaded');
+			else img.src = fallback;
+		}
 	}
 
 	function showState(state: string) {
@@ -398,6 +385,8 @@ const I = {
 			el.hidden = el.dataset.state !== state;
 		});
 	}
+
+	start();
 </script>
 
 <style>
@@ -509,6 +498,8 @@ const I = {
 	.pf-grid { columns: 2; column-gap: 16px; max-width: 1040px; margin: 0 auto; }
 	.sc { display: block; margin: 0 0 16px; padding: 20px; overflow: hidden; background: #fff; border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 16px 30px -24px rgba(0, 70, 74, .5); break-inside: avoid; opacity: 0; transform: translateY(16px); transition: opacity .6s ease var(--d, 0ms), transform .6s cubic-bezier(.2, .7, .2, 1) var(--d, 0ms); }
 	.sc:global(.in) { opacity: 1; transform: none; }
+	/* Without scripts nothing would ever reveal the cards: they are simply there. */
+	:global(html:not(.js)) .sc { opacity: 1; transform: none; }
 	.sc header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 	.sc header i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; color: var(--main); background: var(--tint); border-radius: 11px; }
 	.sc header svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -529,6 +520,7 @@ const I = {
 	.week dl :global(div) { display: flex; justify-content: space-between; gap: 16px; padding: 3px 2px; font-size: .98rem; line-height: 1.7; color: var(--sub); }
 	.week dl :global(div.is-today) { font-weight: 800; color: var(--ink); }
 	.week dl :global(dt), .week dl :global(dd) { margin: 0; }
+	.svc.short :global(li:nth-child(n+7)) { display: none; }
 	.svc { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none; }
 	.svc :global(li) { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: .94rem; font-weight: 700; line-height: 1.5; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 	.svc :global(svg) { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--main); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }

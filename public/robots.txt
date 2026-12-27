@@ -1,4 +1,7 @@
 User-agent: *
 Allow: /
 
+# The site's own pages, then the public doctor and centre profiles (written every few
+# minutes from the live list: scripts/entity-pages.ts).
 Sitemap: https://docsera.app/sitemap.xml
+Sitemap: https://docsera.app/sitemap-profiles.xml

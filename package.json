@@ -4,7 +4,8 @@
   "version": "0.0.1",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && npm run build:tools",
+    "build:tools": "esbuild scripts/entity-pages.ts --bundle --platform=node --format=esm --target=node18 --outfile=build/entity-pages.mjs --log-level=warning",
     "preview": "astro preview",
     "astro": "astro",
     "test": "node --test \"src/scripts/*.test.ts\""

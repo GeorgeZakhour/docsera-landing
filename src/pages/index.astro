@@ -11,7 +11,7 @@ import StoreBadges from '../components/StoreBadges.astro';
 import SiteHeader from '../components/site/SiteHeader.astro';
 import AppPhone from '../components/site/AppPhone.astro';
 import { APP_PAGES } from '../data/appPages';
-import { WEB_APP_URL } from '../config/links';
+import { APP_STORE_URL, INSTAGRAM_URL, PLAY_URL, WEB_APP_URL } from '../config/links';
 import bootUrl from '../scripts/home/boot.ts?worker&url';
 
 const PAPERS = [
@@ -74,6 +74,42 @@ const MORE = [
 	['الأقارب', 'الرسائل', 'الوصفات', 'التحاليل', 'صور الأشعة', 'اللقاحات', 'الحساسيات', 'العمليات', 'الأمراض المزمنة', 'التاريخ العائلي', 'نمط الحياة'],
 	['تذكير الفحوصات', 'أداة الشاشة الرئيسية', 'الأطباء المفضلون', 'تأجيل المواعيد', 'إضافة إلى التقويم', 'العروض والقسائم', 'النقاط والمكافآت', 'الدخول بالبصمة', 'الآيباد والويب', 'العربية والإنجليزية'],
 ];
+
+// What DocSera is, for search engines and assistants (schema.org). Facts only: no rating
+// and no count is claimed here that the page itself does not show.
+const SITE = 'https://docsera.app';
+const ld = JSON.stringify({
+	'@context': 'https://schema.org',
+	'@graph': [
+		{
+			'@type': 'Organization',
+			'@id': SITE + '/#organization',
+			name: 'DocSera',
+			alternateName: ['دوكسيرا', 'Docsera'],
+			url: SITE + '/',
+			logo: SITE + '/apple-touch-icon.png',
+			description: 'منصة سورية للرعاية الصحية الرقمية: تطبيق للمرضى يجمع الملف الطبي وتذكير الأدوية وحجز المواعيد والتواصل مع العيادة، وDocSera Pro لإدارة العيادات والمراكز الطبية.',
+			areaServed: { '@type': 'Country', name: 'Syria' },
+			sameAs: [INSTAGRAM_URL, APP_STORE_URL, PLAY_URL],
+		},
+		{ '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera', alternateName: 'دوكسيرا', inLanguage: 'ar', publisher: { '@id': SITE + '/#organization' } },
+		{
+			'@type': 'MobileApplication',
+			'@id': SITE + '/#app',
+			name: 'DocSera',
+			alternateName: 'دوكسيرا',
+			operatingSystem: 'iOS, Android',
+			applicationCategory: 'HealthApplication',
+			inLanguage: ['ar', 'en'],
+			description: 'ملفك الطبي، وتذكير أدويتك، وحجز مواعيدك، والتواصل مع طبيبك في تطبيق واحد.',
+			offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+			installUrl: [APP_STORE_URL, PLAY_URL],
+			url: SITE + '/download/',
+			publisher: { '@id': SITE + '/#organization' },
+		},
+	],
+});
+
 ---
 
 <Layout
@@ -83,6 +119,7 @@ const MORE = [
 	appBar={false}
 	homeFonts
 >
+	<script type="application/ld+json" set:html={ld} />
 	<script is:inline>
 		if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('story');
 	</script>

@@ -5,12 +5,13 @@
 // page. anonymous_id is a device-scoped random UUID — no fingerprinting,
 // no PII.
 
-// Same anon Supabase credentials the patient app uses (lib/app/const.dart).
-// Safe to embed client-side — RLS limits what anon reads.
+// The anon Supabase credentials live in config/supabase-public.ts (a module Node can
+// load too — the profile-page generator reads them there).
+import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../config/supabase-public.ts';
+
+export { SUPABASE_ANON_KEY };
 export const SUPABASE_URL: string =
-	import.meta.env.PUBLIC_SUPABASE_URL || 'https://api.docsera.app';
-export const SUPABASE_ANON_KEY =
-	'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYW5vbiIsImlzcyI6InN1cGFiYXNlIiwiaWF0IjoxNzc0Mzg4NDY0LCJleHAiOjE5MzIwNjg0NjR9.Q9lVxKdVMbZge7vOgn_Ffroc8iVrpNtkFxqUugfwkPs';
+	import.meta.env.PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
 
 /** Where the visitor came from: the validated `?s=` tag, or 'direct'. */
 export function attributionSource(): string {

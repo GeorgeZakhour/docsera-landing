@@ -13,72 +13,25 @@ export function showChip(name: string, on: boolean) {
 	if (el) el.hidden = !on;
 }
 
-/** A column that may hold its value or the value's JSON text. */
-export function parsed(raw: any): any {
-	if (typeof raw !== 'string') return raw;
-	try { return JSON.parse(raw); } catch { return raw; }
-}
+// The reading of a row (names, address, hours, services…) lives in profile-data.ts, which
+// the profile-page generator shares; this file only draws it.
+import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, hasHours, languageNames, mapPoint, mapsUrl, parsed, ranges, serviceTitles, weekLines } from './profile-data.ts';
 
-export function stringList(raw: any): string[] {
-	const list = parsed(raw);
-	if (!Array.isArray(list)) return [];
-	return list.map((x) => String(x ?? '').trim()).filter((x) => x && x.toLowerCase() !== 'null');
-}
-
-// ----- The app's placeholder rule: a photo or an approved illustration, never initials ------
-export const isPhysician = (d: any) => ['د.', '.د', 'dr.', 'د', 'doctor'].includes(String(d.title || '').toLowerCase().trim());
-
-export function placeholderFor(d: any): string {
-	const g = String(d.gender || '').toLowerCase().trim();
-	const male = g === 'ذكر' || g === 'male';
-	const hijab = !male && String(d.placeholder_style || '').toLowerCase().trim() === 'hijab';
-	const who = isPhysician(d) ? 'doctor' : 'specialist';
-	return `/images/placeholders/ph_${who}_${male ? 'male' : hijab ? 'female_hijab' : 'female'}.svg`;
-}
+export { hasHours, isPhysician, parsed, placeholderFor, stringList } from './profile-data.ts';
 
 // ----- Sections: each one stays hidden when the profile left it empty ----------
-export function bioText(value: any): string {
-	let d = value;
-	if (typeof d === 'string') {
-		try { d = JSON.parse(d); } catch { return /^[…\.\s]*$/.test(d) ? '' : d.trim(); }
-	}
-	const ops = (x: any) => (Array.isArray(x) ? x : (x?.ops || []))
-		.map((o: any) => (typeof o?.insert === 'string' ? o.insert : ''))
-		.join('');
-	const text = Array.isArray(d?.parts)
-		? d.parts.map((p: any) => ops(p?.delta).trim()).filter(Boolean).join('\n\n')
-		: ops(d).trim();
-	return /^[…\.\s]*$/.test(text) ? '' : text;
-}
-
 export function renderBio(value: any) {
 	const text = bioText(value);
 	showSec('bio', !!text);
 	if (!text) return;
 	const el = byData('bio'), more = byData('bio-more');
 	el.textContent = text;
-	more.hidden = text.length < 230;
-	el.classList.toggle('short', text.length >= 230);
+	more.hidden = text.length < BIO_CLAMP;
+	el.classList.toggle('short', text.length >= BIO_CLAMP);
 	more.onclick = () => { el.classList.remove('short'); more.hidden = true; };
 }
 
-const DAYS: [string, string][] = [['sat', 'السبت'], ['sun', 'الأحد'], ['mon', 'الاثنين'], ['tue', 'الثلاثاء'], ['wed', 'الأربعاء'], ['thu', 'الخميس'], ['fri', 'الجمعة']];
-function clock(t: string): string {
-	const [h, m] = String(t).split(':').map(Number);
-	if (!Number.isFinite(h)) return '';
-	const pm = h >= 12 && h < 24;
-	return `${h % 12 || 12}:${String(m || 0).padStart(2, '0')} ${pm ? 'م' : 'ص'}`;
-}
-function ranges(list: any): string {
-	if (!Array.isArray(list)) return '';
-	return list.map((x: any) => (x?.from && x?.to ? `${clock(x.from)} – ${clock(x.to)}` : '')).filter(Boolean).join('،  ');
-}
 const minutes = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
-
-export function hasHours(raw: any): boolean {
-	const hours = parsed(raw);
-	return !!hours && typeof hours === 'object' && DAYS.some(([k]) => ranges(hours[k]));
-}
 
 export function renderHours(raw: any) {
 	const hours = parsed(raw);
@@ -101,26 +54,18 @@ export function renderHours(raw: any) {
 	byData('chip-hours').textContent = open ? `حتى ${clock(open.to)}` : next ? `يفتح ${clock(next.from)}` : (list.length ? 'انتهى الدوام' : 'مغلق');
 	const week = byData('week');
 	week.replaceChildren();
-	DAYS.forEach(([key, label]) => {
+	weekLines(hours).forEach(([key, label, text]) => {
 		const line = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
 		if (key === today) line.className = 'is-today';
 		dt.textContent = label;
-		dd.textContent = ranges(hours[key]) || 'مغلق';
+		dd.textContent = text;
 		line.append(dt, dd);
 		week.append(line);
 	});
 }
 
-export function serviceTitles(v: any): string[] {
-	let d = v;
-	if (typeof d === 'string') {
-		try { d = JSON.parse(d); } catch { return []; }
-	}
-	if (Array.isArray(d)) return d.map((x: any) => (typeof x === 'string' ? x : x?.title || '')).map((s: string) => s.trim()).filter(Boolean);
-	if (d && typeof d === 'object') return Object.keys(d).map((s) => s.trim()).filter(Boolean);
-	return [];
-}
-
+// Every service is in the page (a search engine reads them all); past the first few they
+// wait behind «عرض الكل», hidden by the `short` class.
 export function renderServices(v: any) {
 	const items = serviceTitles(v);
 	showSec('services', items.length > 0);
@@ -129,30 +74,74 @@ export function renderServices(v: any) {
 	const chip = document.querySelector<HTMLElement>('[data-chip-svc]');
 	if (chip) chip.textContent = items[0];
 	const ul = byData('services'), more = byData('svc-more');
-	const draw = (list: string[]) => ul.replaceChildren(...list.map((t) => {
+	ul.replaceChildren(...items.map((t) => {
 		const li = document.createElement('li');
 		li.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.500 4.600 4.600L19 7.600"/></svg>';
 		li.append(document.createTextNode(t));
 		return li;
 	}));
-	draw(items.slice(0, 6));
-	more.hidden = items.length <= 6;
-	more.onclick = () => { draw(items); more.hidden = true; };
+	const many = items.length > SERVICES_SHOWN;
+	ul.classList.toggle('short', many);
+	more.hidden = !many;
+	more.onclick = () => { ul.classList.remove('short'); more.hidden = true; };
 }
 
-const LANGS: Record<string, string> = { ar: 'العربية', en: 'الإنجليزية', fr: 'الفرنسية', de: 'الألمانية', ru: 'الروسية', tr: 'التركية', es: 'الإسبانية', it: 'الإيطالية', fa: 'الفارسية', ku: 'الكردية', hy: 'الأرمنية' };
 export function renderLanguages(v: any) {
-	const list = stringList(v).map((x) => LANGS[x.toLowerCase()] || x);
+	const list = languageNames(v);
 	showSec('langs', list.length > 0);
 	byData('langs').replaceChildren(...list.map((l) => { const s = document.createElement('span'); s.textContent = l; return s; }));
 }
 
 export function setMapLink(location: any) {
-	const point = parsed(location);
-	const lat = Number(point?.lat), lng = Number(point?.lng), map = byData('map-link') as HTMLAnchorElement;
-	const has = point?.lat != null && point?.lng != null && Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
-	map.hidden = !has;
-	if (has) map.href = `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`;
+	const point = mapPoint(location), map = byData('map-link') as HTMLAnchorElement;
+	map.hidden = !point;
+	if (point) map.href = mapsUrl(point);
+}
+
+// ----- What the generator wrote into the page (scripts/entity-pages.ts) ----------------------
+/**
+ * The row(s) a pre-rendered profile page carries, or null on the plain shell. With them
+ * the page draws at once, without waiting for the profile request.
+ */
+export function embeddedEntity<T = any>(): T | null {
+	const el = document.getElementById('entity-data');
+	if (!el) return null;
+	try { return JSON.parse(el.textContent || '') as T; } catch { return null; }
+}
+
+/**
+ * The page's own title, description and address, for a crawler that runs scripts on the
+ * plain shell (a profile newer than the last generation). A pre-rendered page already
+ * carries them and is left alone.
+ */
+export function setHead(o: { title: string; description?: string; path: string }) {
+	document.title = o.title;
+	if (document.getElementById('entity-data')) return;
+	const url = 'https://docsera.app' + o.path;
+	const meta = (sel: string, make: () => HTMLElement) => document.head.querySelector<HTMLElement>(sel) || document.head.appendChild(make());
+	const named = (attr: string, key: string) => meta(`meta[${attr}="${key}"]`, () => { const m = document.createElement('meta'); m.setAttribute(attr, key); return m; });
+	(meta('link[rel="canonical"]', () => { const l = document.createElement('link'); l.setAttribute('rel', 'canonical'); return l; }) as HTMLLinkElement).href = url;
+	named('property', 'og:url').setAttribute('content', url);
+	named('property', 'og:title').setAttribute('content', o.title);
+	named('name', 'twitter:title').setAttribute('content', o.title);
+	if (o.description) ['name|description', 'property|og:description', 'name|twitter:description'].forEach((k) => {
+		const [attr, key] = k.split('|');
+		named(attr, key).setAttribute('content', o.description!);
+	});
+}
+
+/** True when `fresh` says nothing new about the columns `drawn` was drawn from. */
+export function sameRow(drawn: any, fresh: any): boolean {
+	return !!drawn && !!fresh && Object.keys(drawn).every((k) => JSON.stringify(drawn[k] ?? null) === JSON.stringify(fresh[k] ?? null));
+}
+
+/** A profile that does not exist must not be indexed as a page of its own. */
+export function markNotIndexable() {
+	if (document.head.querySelector('meta[name="robots"]')) return;
+	const m = document.createElement('meta');
+	m.name = 'robots';
+	m.content = 'noindex';
+	document.head.appendChild(m);
 }
 
 // ----- The card: tilt, depth, sheen, and a turn to its QR ------

@@ -7,6 +7,10 @@ interface Props {
 	description?: string;
 	image?: string;
 	path?: string;
+	// false on the doctor / centre shells: one file answers every profile's address, so
+	// it has no address of its own to declare. The generator (scripts/entity-pages.ts)
+	// writes each profile's canonical; on the bare shell the page's script sets it.
+	canonical?: boolean;
 	// iOS Smart App Banner. 'site' = plain banner; 'entity' = the doctor /
 	// center shells, where the banner's Open button carries the current
 	// profile URL into the app; 'none' = no banner.
@@ -24,13 +28,20 @@ const {
 	description = 'دوكسيرا — منصة الرعاية الصحية الرقمية في سوريا. احجز مواعيدك، تواصل مع طبيبك، واحفظ ملفك الطبي في مكان واحد.',
 	image = '/og-image.png',
 	path = '',
+	canonical: hasCanonical = true,
 	appBanner = 'site',
 	appBar = true,
 	homeFonts = false,
 } = Astro.props;
 
 const SITE = 'https://docsera.app';
-const canonical = SITE + path;
+// A page is served at its folder's address (/download/); the address without the slash
+// redirects there. The canonical names the address that answers, not the redirect.
+// A page that passes no `path` gets its own address from the build: before 2026-12 the
+// default was the home page's, so /pro and /pro/day told search engines they were copies
+// of the home page.
+const own = path || Astro.url.pathname || '/';
+const canonical = SITE + (own.endsWith('/') || /\.[a-z0-9]+$/i.test(own) ? own : own + '/');
 const ogImage = image.startsWith('http') ? image : SITE + image;
 const cairoDir = homeFonts ? '/fonts/home' : '/fonts';
 ---
@@ -41,7 +52,7 @@ const cairoDir = homeFonts ? '/fonts/home' : '/fonts';
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
 		<meta name="description" content={description} />
-		<link rel="canonical" href={canonical} />
+		{hasCanonical && <link rel="canonical" href={canonical} />}
 		<link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
 		<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
@@ -107,7 +118,7 @@ const cairoDir = homeFonts ? '/fonts/home' : '/fonts';
 		<meta property="og:locale" content="ar_SY" />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
-		<meta property="og:url" content={canonical} />
+		{hasCanonical && <meta property="og:url" content={canonical} />}
 		<meta property="og:image" content={ogImage} />
 		<meta property="og:image:width" content="1200" />
 		<meta property="og:image:height" content="630" />

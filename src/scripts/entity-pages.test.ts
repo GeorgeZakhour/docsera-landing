@@ -1,0 +1,133 @@
+// The profile-page generator's pure half. The real shells are covered by
+// `entity-pages --check` (run by the image build); here a small shell with the same
+// markers proves the rules: what is written, what is escaped, what never leaves a row.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TemplateError, centerPage, doctorHead, doctorPage, profilesSitemap, teamsByCenter } from './entity-pages.ts';
+import { centerHeadText, doctorHeadText } from './site/profile-data.ts';
+
+const o = { api: 'https://api.example' };
+const HEAD = '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><meta name="description" content="generic"><meta property="og:title" content="generic"><meta name="twitter:card" content="summary_large_image"><title>generic</title></head>';
+const SHARED = '<article data-sec="bio" hidden><p class="bio" data-bio></p><button data-bio-more hidden>more</button></article>' +
+	'<article data-sec="hours" hidden><dl data-week></dl></article>' +
+	'<article data-sec="services" hidden><ul class="svc" data-services></ul><button data-svc-more hidden>all</button></article>' +
+	'<article data-sec="langs" hidden><div data-langs></div></article><a data-map-link href="#" hidden>map</a>';
+const STATES = '<div data-state="loading"><p>loading</p></div>';
+const MSGS = '<div data-state="not-found" hidden><h1>none</h1></div><div data-state="invalid" hidden><h1>bad</h1></div>';
+const DOCTOR_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="doctor" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
+	'<span data-book-label>x</span><span data-book-label>x</span><h2 data-end-title>x</h2><div class="cd is-loading">' +
+	'<img data-doctor-image alt=""><i data-doctor-tick hidden></i><h2 data-doctor-name></h2><p data-doctor-specialty></p>' +
+	'<p data-doctor-card-place hidden><span data-doctor-card-place-t></span></p><b data-cd-back-name></b></div>' +
+	`<article data-sec="place" hidden><b data-doctor-clinic></b><span data-doctor-address-text></span></article>${SHARED}</div>${MSGS}</body></html>`;
+const CENTER_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="center" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
+	'<span data-book-label>x</span><h2 data-end-title>x</h2><div class="cd is-loading"><img data-center-image alt=""><span data-center-type></span>' +
+	'<h2 data-center-name></h2><p data-center-card-place hidden><span data-center-card-place-t></span></p><b data-cd-back-name></b></div>' +
+	'<article data-sec="team" hidden><div class="tm-row" data-team></div></article>' +
+	'<article data-sec="specialties" hidden><ul data-list-specialties></ul></article><article data-sec="insurance" hidden><ul data-list-insurance></ul></article>' +
+	'<article data-sec="facilities" hidden><ul data-list-facilities></ul></article>' +
+	`<article data-sec="place" hidden><b data-place-name></b><span data-place-addr></span><small data-place-details hidden></small></article>${SHARED}</div>${MSGS}</body></html>`;
+
+const doctor = {
+	id: 'd1', public_token: 'TOKEN123', title: 'د.', first_name: 'سامي', last_name: 'النجار', gender: 'ذكر',
+	specialty: 'طب الأسنان', specialty_key: 'dentistry', clinic: 'عيادة النجار', doctor_image: 'u 1/profile/p.jpg',
+	address: { city: 'دمشق', street: 'شارع بغداد', neighborhood: 'القصور' }, location: { lat: 33.5, lng: 36.3 },
+	profile_description: { parts: [{ delta: [{ insert: 'خبرة عشرين عاماً\n' }] }] },
+	opening_hours: { sat: [{ from: '09:00', to: '14:00' }], fri: [] },
+	offered_services: { 'زراعة': '', 'تبييض': '' }, languages: ['ar', 'en'],
+	is_bookable_subscription: true, verification_status: 'verified',
+	// A view that one day exposes more must not reach static HTML through this module.
+	contact_mobile: '00963900000000', email: 'x@example.com', phone_number: '0999', referral_code: 'REF1',
+};
+
+test('a doctor page carries his own head, words and row', () => {
+	const html = doctorPage(DOCTOR_SHELL, doctor, o);
+	assert.match(html, /<title>د\. سامي النجار — طب الأسنان، دمشق \| DocSera<\/title>/);
+	assert.match(html, /<link rel="canonical" href="https:\/\/docsera\.app\/doctor\/TOKEN123">/);
+	assert.match(html, /<meta property="og:url" content="https:\/\/docsera\.app\/doctor\/TOKEN123">/);
+	assert.ok(!html.includes('generic'), 'the shell\'s generic head is gone');
+	assert.match(html, /<b data-hx-name>د\. سامي النجار<\/b>/);
+	assert.match(html, /<p class="bio" data-bio>خبرة عشرين عاماً<\/p>/);
+	assert.match(html, /<dt>السبت<\/dt><dd>9:00 ص – 2:00 م<\/dd>/);
+	assert.match(html, /<dt>الجمعة<\/dt><dd>مغلق<\/dd>/);
+	assert.match(html, /<li>.*زراعة<\/li><li>.*تبييض<\/li>/);
+	assert.match(html, /<span>العربية<\/span><span>الإنجليزية<\/span>/);
+	assert.match(html, /src="https:\/\/api\.example\/storage\/v1\/object\/public\/doctor\/u%201\/profile\/p\.jpg"/);
+	assert.match(html, /<div data-state="doctor">/);
+	assert.ok(!/data-state="(loading|not-found|invalid)"/.test(html), 'only the profile state is in a page that exists');
+	assert.equal((html.match(/<h1/g) || []).length, 1);
+	assert.match(html, /class="cd is-ready"/);
+	assert.match(html, /<script type="application\/json" id="entity-data">/);
+});
+
+test('contact details never reach the page', () => {
+	const html = doctorPage(DOCTOR_SHELL, doctor, o);
+	for (const secret of ['00963900000000', 'x@example.com', '0999', 'REF1']) assert.ok(!html.includes(secret), secret);
+});
+
+test('a row cannot break out of the page', () => {
+	const evil = { ...doctor, first_name: '</script><script>alert(1)</script>', clinic: '"><img src=x onerror=alert(1)>', offered_services: ['<b>x</b>'], profile_description: '</title><script>1</script>' };
+	const html = doctorPage(DOCTOR_SHELL, evil, o);
+	assert.ok(!html.includes('<script>alert(1)'), 'no script from a name');
+	assert.ok(!html.includes('<img src=x'), 'no tag from a clinic name');
+	assert.ok(!html.includes('<b>x</b>'), 'no tag from a service');
+	assert.ok(!html.includes('</title><script>'), 'no tag from a bio');
+	// The embedded row and the schema.org block still parse, and hold the text as text.
+	const data = JSON.parse(/<script type="application\/json" id="entity-data">([\s\S]*?)<\/script>/.exec(html)![1]);
+	assert.equal(data.doctor.first_name, evil.first_name);
+	const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]);
+	assert.ok(ld['@graph'][0].name.includes('alert(1)'));
+});
+
+test('schema.org: a dentist with his hours, a physician otherwise; midnight is 23:59', () => {
+	const ld = doctorHead({ ...doctor, opening_hours: { mon: [{ from: '10:00', to: '24:00' }] } }, o).ld['@graph'][0];
+	assert.equal(ld['@type'], 'Dentist');
+	assert.deepEqual(ld.openingHoursSpecification, [{ '@type': 'OpeningHoursSpecification', dayOfWeek: 'https://schema.org/Monday', opens: '10:00', closes: '23:59' }]);
+	assert.deepEqual(ld.address, { '@type': 'PostalAddress', streetAddress: 'شارع بغداد، القصور', addressLocality: 'دمشق', addressCountry: 'SY' });
+	assert.equal(doctorHead({ ...doctor, specialty: 'طب القلب', specialty_key: 'cardiology' }, o).ld['@graph'][0]['@type'], 'Physician');
+	assert.equal(doctorHead({ ...doctor, title: 'أ.', specialty: 'علاج فيزيائي', specialty_key: 'physiotherapy' }, o).ld['@graph'][0]['@type'], 'MedicalBusiness');
+});
+
+test('the description lists only what the profile has, and never promises a booking it cannot take', () => {
+	assert.equal(doctorHeadText(doctor).description, 'ملف د. سامي النجار على DocSera — طب الأسنان في دمشق: العنوان، ساعات العمل، الخدمات المقدمة، وحجز المواعيد.');
+	const bare = doctorHeadText({ public_token: 'T', first_name: 'سامي', is_bookable_subscription: false });
+	assert.equal(bare.title, 'سامي | DocSera');
+	assert.equal(bare.description, 'ملف سامي على DocSera.');
+	assert.ok(!doctorHeadText({ ...doctor, is_bookable_subscription: false }).description.includes('حجز'));
+});
+
+test('an empty profile still makes a page; a bad token makes none', () => {
+	const html = doctorPage(DOCTOR_SHELL, { public_token: 'T1' }, o);
+	assert.match(html, /<article data-sec="bio" hidden>/);
+	assert.match(html, /<b data-hx-name>طبيب<\/b>/);
+	assert.throws(() => doctorPage(DOCTOR_SHELL, { public_token: '../etc' }, o));
+	assert.throws(() => doctorPage(DOCTOR_SHELL, {}, o));
+});
+
+test('a shell that lost a place the generator fills is refused', () => {
+	assert.throws(() => doctorPage(DOCTOR_SHELL.replace(' data-hx-name', ''), doctor, o), TemplateError);
+	assert.throws(() => doctorPage(DOCTOR_SHELL.replace('<div data-state="doctor" hidden>', '<div data-state="doctor">'), doctor, o), TemplateError);
+});
+
+test('a centre page: its team as links, bookable through its doctors', () => {
+	const center = { id: 'c-1', name: 'مركز الشام', type: 'medical_center', address: { city: 'دمشق', street: 'المزة', details: 'جانب الحديقة' }, specialties: ['أسنان'] };
+	const team = teamsByCenter([{ center_id: 'c-1', doctor_id: 'd1', kind: 'member', opening_hours: null }, { center_id: 'c-1', doctor_id: 'gone' }, { center_id: 'c-1', doctor_id: 'd1' }], [doctor]).get('c-1')!;
+	assert.equal(team.length, 1);
+	const html = centerPage(CENTER_SHELL, center, team, o);
+	assert.match(html, /<title>مركز الشام — مركز طبي، دمشق \| DocSera<\/title>/);
+	assert.match(html, /<a class="tc" href="\/doctor\/TOKEN123">/);
+	assert.match(html, /<div class="tm-row solo" data-team>/);
+	assert.match(html, /<span data-hx-lead>احجز موعدك في<\/span>/);
+	assert.match(html, /<small data-place-details>جانب الحديقة<\/small>/);
+	// A one-doctor practice shows that doctor's hours.
+	assert.match(html, /<dt>السبت<\/dt><dd>9:00 ص – 2:00 م<\/dd>/);
+	assert.ok(centerHeadText(center, team).description.includes('الفريق الطبي'));
+	const alone = centerPage(CENTER_SHELL, center, [], o);
+	assert.match(alone, /<span data-hx-lead>تعرّف على<\/span>/);
+	assert.match(alone, /<article data-sec="team" hidden>/);
+});
+
+test('the sitemap names every profile once, with its last change', () => {
+	const xml = profilesSitemap([{ ...doctor, last_updated: '2026-10-26T09:03:38+00:00' }], [{ id: 'c-1', updated_at: null }]);
+	assert.match(xml, /<url><loc>https:\/\/docsera\.app\/doctor\/TOKEN123<\/loc><lastmod>2026-10-26<\/lastmod><\/url>/);
+	assert.match(xml, /<url><loc>https:\/\/docsera\.app\/center\/c-1<\/loc><\/url>/);
+});

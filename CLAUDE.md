@@ -31,6 +31,7 @@ src/
     ├── download.astro
     ├── doctor.astro  # single shell for every /doctor/<token> (nginx try_files)
     ├── center.astro  # single shell for every /center/<id>
+    │                 # (+ one generated page per public profile: see «Search engines»)
     ├── pro/          # DocSera Pro page + /pro/join request form (own <html>, do not use Layout)
     ├── features.astro
     ├── about.astro
@@ -62,6 +63,53 @@ The patient app is on the App Store and Google Play (since 2026-10-06).
 - Pages are previewed against the real image: `docker build -t docsera-landing-preview . &&
   docker run -p 127.0.0.1:8091:80 docsera-landing-preview` (the dev server cannot route
   `/doctor/<token>` and does not apply the nginx redirects).
+
+## Search engines: profile pages, canonicals, sitemaps (2026-12)
+
+Why: until 2026-12 every `/doctor/<token>` and `/center/<id>` answered with the same shell,
+titled «DocSera — ملف الطبيب» and declaring the HOME page as its canonical, so no profile
+could be indexed. `/pro` and `/pro/day` declared the home page too.
+
+- **One page per public profile, written in the background.** `scripts/entity-pages.ts`
+  (bundled to `build/entity-pages.mjs` by `npm run build`) reads `public_doctors`,
+  `public_centers` and `public_center_doctors` as anon and writes
+  `/_gen/doctor/<token>.html`, `/_gen/center/<id>.html` and `/_gen/sitemap-profiles.xml`:
+  the shell with that profile's title, description, canonical, link-preview tags,
+  schema.org data, its words in the HTML, and its row in `<script id="entity-data">`.
+  It runs when the container starts and every 10 minutes (`nginx/40-entity-pages.sh`,
+  `ENTITY_PAGES_EVERY` seconds), and once at image build as a snapshot. nginx serves the
+  profile's file when it exists, else the shell (`try_files`). **No request waits on the
+  API or on the generator**; a failed run leaves the files on disk as they are.
+- **One reading of a row.** `src/scripts/site/profile-data.ts` (no DOM, no
+  `import.meta.env`) is used by the browser (`profile-card.ts`, the two pages) and by the
+  generator (`src/scripts/entity-pages.ts`). Change how a name, address, title or
+  description is built THERE, never in a page or in the generator alone, or the page a
+  crawler reads and the page a visitor sees drift apart.
+- **The generator edits the built shells by pattern and is strict**: a `data-…` marker it
+  fills that is renamed or removed in `doctor.astro` / `center.astro` fails
+  `entity-pages --check`, which the Dockerfile runs, so the image does not build. Run
+  `npm run build && node build/entity-pages.mjs --shell-root dist --check` after touching
+  those pages.
+- **What a page may carry of a row** is the allow-list at the top of
+  `src/scripts/entity-pages.ts` (only columns the page draws). Phone numbers and e-mail
+  are not drawn and are not listed; a test fails if they reach the HTML.
+- **The pages' scripts** draw from the embedded row at once (`embeddedEntity`), then ask
+  the API quietly: no skeleton, no «تعذّر التحميل» when that request fails. Their start
+  code runs LAST (`start()` at the end of the script) because drawing uses constants
+  declared further down.
+- **Canonicals.** `Layout.astro` derives the canonical from `path`, else from the page's
+  own address (never the home page by default), and names the address that answers: a
+  folder page ends in `/` (`/download/`; `/download` redirects there). The two shells
+  pass `canonical={false}`; on the bare shell the script sets it, and marks a profile that
+  does not exist `noindex`. `public/sitemap.xml` (hand-kept) uses the same slashed
+  addresses; `robots.txt` names both sitemaps. `public/llms.txt` describes DocSera for AI
+  assistants: keep it to what the site itself says.
+- A centre's team tiles are links to the doctors' own pages (`teamTile` in the generator
+  and `renderTeam` in `center.astro` draw the same markup).
+- Preview with the real server and no image build: `npm run build`, then
+  `docker run -p 8097:80 -v "$PWD/dist":/usr/share/nginx/html -v "$PWD/nginx/default.conf":/etc/nginx/conf.d/default.conf:ro -v "$PWD/nginx/security-headers.conf":/etc/nginx/snippets/security-headers.conf:ro nginx:alpine`
+  and `node build/entity-pages.mjs --shell-root dist --out dist/_gen` (reads the
+  PRODUCTION public views, read-only).
 
 ## Pro request form (`/pro/join`)
 

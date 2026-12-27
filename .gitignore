@@ -21,6 +21,8 @@
 # --------------------------------------------------------------------
 dist/
 .astro/
+# the bundled profile-page generator (npm run build:tools)
+build/
 
 # Assembled HTML from docs/careers/build.py (fonts and logos inlined, MBs each)
 docs/careers/out/

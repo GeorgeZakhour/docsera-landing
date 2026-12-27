@@ -35,7 +35,7 @@ const I = {
 };
 ---
 
-<Layout title="DocSera — ملف المركز" appBanner="entity" appBar={false}>
+<Layout title="DocSera — ملف المركز" canonical={false} appBanner="entity" appBar={false}>
 	<SiteHeader />
 
 	<main class="dp">
@@ -198,31 +198,12 @@ const I = {
 <script>
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
-	import { byData, hasHours, parsed, placeholderFor, renderBio, renderHours, renderLanguages, renderServices, revealCards, setMapLink, showChip, showSec, startCard, stringList, wireSheet } from '../scripts/site/profile-card';
+	import { byData, embeddedEntity, markNotIndexable, parsed, placeholderFor, renderBio, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showChip, showSec, startCard, stringList, wireSheet } from '../scripts/site/profile-card';
+	import { CENTER_PLACEHOLDER, centerAddress, centerHeadText, centerHours, centerImageUrl, centerName, centerNameFontSize, centerTypeLabel, doctorFullName, doctorPhotoUrl } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional centre at /center/?preview=1. The flag exists only in
 	// the untracked .env.local, so a production build drops this path entirely.
 	const demo = import.meta.env.PUBLIC_DOCTOR_PREVIEW === '1' && new URLSearchParams(window.location.search).has('preview');
-
-	// Map raw type slugs from centers.type to human-readable Arabic labels.
-	// 'solo' and 'clinic' are the only values seen in real data today (most
-	// "centers" in this DB are actually single-doctor solo practices); the
-	// rest are anticipated multi-specialty / lab / pharmacy types kept here
-	// so future records render without code changes. Unknown/empty falls
-	// back to "عيادة" — the most common case in production today.
-	const TYPE_LABELS: Record<string, string> = {
-		solo: 'عيادة',
-		clinic: 'عيادة',
-		medical_center: 'مركز طبي',
-		hospital: 'مستشفى',
-		polyclinic: 'مجمع عيادات',
-		dental_center: 'مركز أسنان',
-		dental_clinic: 'عيادة أسنان',
-		lab: 'مختبر',
-		laboratory: 'مختبر',
-		imaging: 'مركز تصوير شعاعي',
-		pharmacy: 'صيدلية',
-	};
 
 	const API_HEADERS = { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY };
 	const ctaTitle = document.querySelector('[data-entity-cta] .cta-title');
@@ -239,30 +220,47 @@ const I = {
 
 	// Same broad bounds the patient app's isValidCenterId uses:
 	// [A-Za-z0-9_-], length 1..64. UUIDs always fit.
-	if (!/^[A-Za-z0-9_-]{1,64}$/.test(centerId)) {
-		showState('invalid');
-	} else {
-		if (!demo) {
-			fireBeacon('center_qr_scanned', 'reach', 'ds_beacon_center_' + centerId, {
-				center_id: centerId,
-				source: attributionSource(),
-				surface: 'landing',
-			});
+	// A page the generator wrote for this centre (scripts/entity-pages.ts) carries its row
+	// and its team: they are drawn at once, and the requests below only bring them up to date.
+	const pre = demo ? null : embeddedEntity<{ center: any; team: any[] }>();
+	let drawn: any = null, drawnTeam: any[] | null = null;
+
+	// Runs last (see the end of this script): drawing a profile the page already carries
+	// uses constants declared further down.
+	function start() {
+		if (!/^[A-Za-z0-9_-]{1,64}$/.test(centerId)) {
+			showState('invalid');
+			markNotIndexable();
+		} else {
+			if (!demo) {
+				fireBeacon('center_qr_scanned', 'reach', 'ds_beacon_center_' + centerId, {
+					center_id: centerId,
+					source: attributionSource(),
+					surface: 'landing',
+				});
+			}
+			// Buttons first, profile second — see doctor.astro.
+			initEntityCta('center', centerId);
+			showState('center');
+			const web = document.querySelector<HTMLAnchorElement>('[data-entity-cta] [data-webapp-link]');
+			if (web) (byData('hx-web') as HTMLAnchorElement).href = web.href;
+			applyBookable(false);
+			wireSheet();
+			startCard();
+			byData('center-retry').addEventListener('click', () => fetchCenter(centerId));
+			if (pre?.center) {
+				renderCenter(pre.center);
+				renderTeam(Array.isArray(pre.team) ? pre.team : [], pre.center);
+			}
+			fetchCenter(centerId);
 		}
-		// Buttons first, profile second — see doctor.astro.
-		initEntityCta('center', centerId);
-		showState('center');
-		const web = document.querySelector<HTMLAnchorElement>('[data-entity-cta] [data-webapp-link]');
-		if (web) (byData('hx-web') as HTMLAnchorElement).href = web.href;
-		applyBookable(false);
-		wireSheet();
-		startCard();
-		byData('center-retry').addEventListener('click', () => fetchCenter(centerId));
-		fetchCenter(centerId);
 	}
 
 	function fetchCenter(id: string) {
-		setCardState('loading');
+		// With the profile already on the page, the requests are silent: no skeleton
+		// while they run, and nothing is taken away when one fails.
+		const quiet = !!drawn;
+		if (!quiet) setCardState('loading');
 
 		if (import.meta.env.PUBLIC_DOCTOR_PREVIEW === '1' && demo) {
 			import('../data/centerPreview').then((m) => window.setTimeout(() => {
@@ -295,25 +293,28 @@ const I = {
 			})
 			.then((rows: any[]) => {
 				if (!Array.isArray(rows) || rows.length === 0) {
-					// The server answered and there is no such center.
-					showState('not-found');
+					// The server answered and there is no such center. A page written
+					// for it a few minutes ago stays until the generator removes it;
+					// either way it is no longer a page to index.
+					markNotIndexable();
+					if (!quiet) showState('not-found');
 					return;
 				}
-				renderCenter(rows[0]);
-				fetchTeam(id, rows[0]);
+				if (!sameRow(drawn, rows[0])) renderCenter(rows[0]);
+				fetchTeam(id, rows[0], quiet);
 			})
 			.catch((err) => {
 				// Network failure, timeout or a server error: keep the CTA
 				// usable and say what happened.
 				console.error('[center page] fetch failed:', err);
-				setCardState('offline');
+				if (!quiet) setCardState('offline');
 			})
 			.finally(() => window.clearTimeout(timer));
 	}
 
 	// The team is an addition to a page that already works: when it cannot load, the
 	// card simply has no faces and the buttons stay as they are.
-	async function fetchTeam(id: string, c: any) {
+	async function fetchTeam(id: string, c: any, quiet = false) {
 		const ctrl = new AbortController();
 		const timer = window.setTimeout(() => ctrl.abort(), 15000);
 		const get = async (path: string) => {
@@ -331,9 +332,11 @@ const I = {
 			const docs: any[] = await get(`public_doctors?select=*&is_active=eq.true&id=in.(${ids.join(',')})`);
 			const team = docs.map((d) => ({ ...d, center_kind: byId.get(d.id)?.kind, center_opening_hours: byId.get(d.id)?.opening_hours }));
 			team.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-			renderTeam(team, c);
+			const same = !!drawnTeam && drawnTeam.length === team.length && drawnTeam.every((d, i) => sameRow(d, team[i]));
+			if (!same) renderTeam(team, c);
 		} catch {
-			renderTeam([], c);
+			// A team already on the page stays there.
+			if (!quiet) renderTeam([], c);
 		} finally {
 			window.clearTimeout(timer);
 		}
@@ -347,21 +350,17 @@ const I = {
 	}
 
 	function renderCenter(c: any) {
-		const name = (c.name || '').trim() || 'مركز طبي';
+		drawn = c;
+		const name = centerName(c);
 		shownName = name;
 		const nameEl = byData('center-name');
 		nameEl.textContent = name;
-		nameEl.style.setProperty('--fs', String(name.length > 30 ? 20 : name.length > 22 ? 23 : 27));
+		nameEl.style.setProperty('--fs', String(centerNameFontSize(name)));
 		byData('hx-name').textContent = name;
 		byData('cd-back-name').textContent = name;
-		document.title = name + ' — DocSera';
+		setHead({ ...centerHeadText(c, drawnTeam || []), path: '/center/' + centerId });
 
-		// Type label — map known slugs, fall back to the raw value if it
-		// looks readable (already Arabic), else "عيادة" (the most common
-		// real-world case in this DB).
-		const rawType = (c.type || '').trim();
-		const label = TYPE_LABELS[rawType] ||
-			(rawType && !/^[a-z_]+$/.test(rawType) ? rawType : 'عيادة');
+		const label = centerTypeLabel(c);
 		byData('center-type').textContent = label;
 
 		const specialties = stringList(c.specialties);
@@ -374,7 +373,7 @@ const I = {
 		specs.hidden = specialties.length === 0;
 
 		const address = parsed(c.address);
-		const addr = formatAddress(address);
+		const addr = centerAddress(address);
 		byData('center-card-place-t').textContent = addr;
 		byData('center-card-place').hidden = !addr;
 		const city = String(address?.city || '').trim();
@@ -412,28 +411,25 @@ const I = {
 		}));
 	}
 
-	const fullName = (d: any) => [d.title, d.first_name, d.middle_name, d.last_name]
-		.map((s) => String(s ?? '').trim())
-		.filter((s) => s && s.toLowerCase() !== 'null')
-		.join(' ');
+	const fullName = doctorFullName;
 
 	function faceImage(d: any): HTMLImageElement {
 		const img = document.createElement('img');
 		const fallback = placeholderFor(d);
-		const path = String(d.doctor_image || '').trim();
+		const url = doctorPhotoUrl(SUPABASE_URL, d);
 		img.alt = '';
 		img.width = 66;
 		img.height = 66;
 		img.decoding = 'async';
-		if (!path) { img.src = fallback; return img; }
+		if (!url) { img.src = fallback; return img; }
 		img.onerror = () => { img.onerror = null; img.src = fallback; };
-		img.src = path.startsWith('http')
-			? path
-			: SUPABASE_URL + '/storage/v1/object/public/doctor/' + path.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+		img.src = url;
 		return img;
 	}
 
 	function renderTeam(team: any[], c: any) {
+		drawnTeam = team;
+		setHead({ ...centerHeadText(c, team), path: '/center/' + centerId });
 		const faces = byData('center-faces');
 		faces.hidden = team.length === 0;
 		byData('center-open').hidden = team.length > 0;
@@ -454,7 +450,11 @@ const I = {
 			const row = byData('team');
 			row.classList.toggle('solo', team.length === 1);
 			row.replaceChildren(...team.map((d) => {
-				const tile = document.createElement('div'), b = document.createElement('b');
+				// A member with a page of his own is a link to it (the same tile the
+				// generator writes: entity-pages.ts `teamTile`).
+				const token = String(d.public_token || ''), linked = /^[A-Za-z0-9_-]{1,64}$/.test(token);
+				const tile = document.createElement(linked ? 'a' : 'div'), b = document.createElement('b');
+				if (linked) (tile as HTMLAnchorElement).href = '/doctor/' + token;
 				tile.className = 'tc';
 				b.textContent = fullName(d);
 				tile.append(faceImage(d), b);
@@ -475,19 +475,11 @@ const I = {
 			if (team.length <= 2) byData('pf-grid').prepend(document.querySelector('[data-sec="team"]')!);
 		}
 
-		renderHours(hoursFor(c, team));
+		renderHours(centerHours(c, team));
 		const bookable = team.some((d) => d.is_bookable_subscription === true);
 		applyBookable(bookable);
 		showChip('book', bookable);
 		revealCards();
-	}
-
-	// A centre's own hours; for a one-doctor practice, that doctor's hours at this place.
-	function hoursFor(c: any, team: any[]) {
-		if (hasHours(c.opening_hours)) return c.opening_hours;
-		if (team.length !== 1) return null;
-		if (hasHours(team[0].center_opening_hours)) return team[0].center_opening_hours;
-		return team[0].center_kind === 'visiting' ? null : team[0].opening_hours;
 	}
 
 	// A centre nobody can be booked at right now is still opened, never promised a booking.
@@ -499,39 +491,22 @@ const I = {
 		if (ctaTitle) ctaTitle.textContent = bookable ? bookingTitle : 'افتح هذا المركز في تطبيق DocSera';
 	}
 
-	function formatAddress(addr: any): string {
-		if (!addr || typeof addr !== 'object') return '';
-		const street = (addr.street || '').trim();
-		const rawHood = (addr.neighborhood || '').trim();
-		const hood = rawHood.replace(/\s*\([^)]*\)\s*$/, '').trim();
-		const city = (addr.city || '').trim();
-		const parts: string[] = [];
-		if (street) parts.push(street);
-		// The zone is left out when the street already names it («شارع القصاع» +
-		// «القصاع» prints once) — the same rule as the doctor page (Pro doc 140).
-		if (hood && !street.includes(hood) && hood !== city) parts.push(hood);
-		if (city) parts.push(city);
-		return parts.join('، ');
-	}
-
 	// The centre's picture or logo, else the app's approved centre illustration.
 	function renderImage(c: any, name: string) {
 		const img = byData('center-image') as HTMLImageElement;
-		const fallback = '/images/placeholders/ph_center.svg';
+		const fallback = CENTER_PLACEHOLDER;
 		img.alt = name;
 		img.onload = () => img.classList.add('is-loaded');
-
-		// Storage bucket for centers is "center-images" (plural, hyphenated)
-		// — the doctor convention is "doctor" (singular).
-		const storage = (p: string) => SUPABASE_URL + '/storage/v1/object/public/center-images/' +
-			p.split('/').map((seg: string) => encodeURIComponent(seg)).join('/');
-		const path = (c.center_image || '').trim();
-		const logo = (c.logo_url || '').trim();
-		const url = path ? storage(path) : logo ? (logo.startsWith('http') ? logo : storage(logo)) : '';
-
-		if (!url) { img.onerror = null; img.src = fallback; return; }
-		img.onerror = () => { img.onerror = null; img.src = fallback; };
-		img.src = url;
+		// Storage bucket for centers is "center-images" (plural, hyphenated); the doctor
+		// convention is "doctor" (singular). See profile-data.ts `centerImageUrl`.
+		const url = centerImageUrl(SUPABASE_URL, c) || fallback;
+		img.onerror = url === fallback ? null : () => { img.onerror = null; img.src = fallback; };
+		if (img.getAttribute('src') !== url) img.src = url;
+		else if (img.complete) {
+			// It finished (or failed) before this script ran, so no event is coming.
+			if (img.naturalWidth > 0 || url === fallback) img.classList.add('is-loaded');
+			else img.src = fallback;
+		}
 	}
 
 	function showState(state: string) {
@@ -539,6 +514,8 @@ const I = {
 			el.hidden = el.dataset.state !== state;
 		});
 	}
+
+	start();
 </script>
 
 <style>
@@ -643,6 +620,9 @@ const I = {
 	.pf-grid .sc.tm { max-width: none; margin-inline: 0; }
 	.tm-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
 	.tm-row :global(.tc) { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 14px 10px 13px; text-align: center; background: linear-gradient(180deg, var(--tint), #fff 46px); border: 1px solid var(--border); border-radius: 18px; }
+	.tm-row :global(a.tc) { color: inherit; text-decoration: none; transition: border-color .2s ease, box-shadow .2s ease; }
+	.tm-row :global(a.tc:hover) { border-color: #BFE7E2; box-shadow: 0 10px 22px -16px rgba(0, 70, 74, .6); }
+	.tm-row :global(a.tc:focus-visible) { outline: 3px solid var(--main); outline-offset: 2px; }
 	.tm-row :global(.tc img) { flex: none; width: 66px; height: 66px; object-fit: cover; background: #EAF8F6; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 8px 16px -8px rgba(0, 60, 62, .55); box-sizing: border-box; }
 	.tm-row :global(.tc b) { margin-top: 8px; font-size: 1rem; font-weight: 800; line-height: 1.45; color: var(--ink); }
 	.tm-row :global(.tc span) { margin-top: 3px; padding: 1px 9px; font-size: .84rem; font-weight: 800; line-height: 1.6; color: var(--deep); background: var(--tint); border-radius: 8px; }
@@ -675,6 +655,8 @@ const I = {
 	.pf-grid { columns: 2; column-gap: 16px; max-width: 1040px; margin: 0 auto; }
 	.sc { display: block; margin: 0 0 16px; padding: 20px; overflow: hidden; background: #fff; border: 1px solid var(--border); border-radius: 22px; box-shadow: 0 16px 30px -24px rgba(0, 70, 74, .5); break-inside: avoid; opacity: 0; transform: translateY(16px); transition: opacity .6s ease var(--d, 0ms), transform .6s cubic-bezier(.2, .7, .2, 1) var(--d, 0ms); }
 	.sc:global(.in) { opacity: 1; transform: none; }
+	/* Without scripts nothing would ever reveal the cards: they are simply there. */
+	:global(html:not(.js)) .sc { opacity: 1; transform: none; }
 	.sc header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 	.sc header i { flex: none; display: grid; place-items: center; width: 36px; height: 36px; color: var(--main); background: var(--tint); border-radius: 11px; }
 	.sc header svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -695,6 +677,7 @@ const I = {
 	.week dl :global(div) { display: flex; justify-content: space-between; gap: 16px; padding: 3px 2px; font-size: .98rem; line-height: 1.7; color: var(--sub); }
 	.week dl :global(div.is-today) { font-weight: 800; color: var(--ink); }
 	.week dl :global(dt), .week dl :global(dd) { margin: 0; }
+	.svc.short :global(li:nth-child(n+7)) { display: none; }
 	.svc { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none; }
 	.svc :global(li) { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: .94rem; font-weight: 700; line-height: 1.5; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 	.svc :global(svg) { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--main); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
