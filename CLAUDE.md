@@ -271,6 +271,11 @@ npm test          # Unit tests for the Pro request form (node:test, Node 22.18+)
 
 - Dockerfile: multi-stage build → Nginx serves static files on port 80
 - GitHub Actions (`.github/workflows/docker.yml`): builds Docker image, pushes to `ghcr.io/{owner}/docsera-landing:latest` on push to `main`
+- A push to `main` does NOT change the live site: it only replaces the `latest` image. The site changes when the
+  landing app is redeployed in Coolify, and only on the founder's «انشر الآن».
+- Every other branch runs `.github/workflows/verify.yml`: tests, the real image build, then the image is started
+  and asked for pages (a profile page with its own canonical included). Push a branch and wait for it to go
+  green before merging into `main` — the image is never built on a laptop.
 
 ## Important Notes
 
