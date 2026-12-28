@@ -106,7 +106,7 @@ const CHECK_SOCIAL = [
 	'https://www.snapchat.com/add/check',
 ].map((url, i) => ({ network: SOCIAL_NETWORKS[i], url }));
 const CHECK_DOCTOR: Row = {
-	id: '00000000-0000-4000-8000-000000000001', public_token: 'check001', title: 'د.', first_name: 'اسم', middle_name: 'أوسط', last_name: 'للفحص',
+	id: '00000000-0000-4000-8000-000000000001', public_token: 'check001', title: 'د.', first_name: 'اسم', middle_name: 'أوسط', last_name: 'للفحص', name_latin: 'Check Name',
 	gender: 'ذكر', specialty: 'طب الأسنان', specialty_key: 'dentistry', clinic: 'عيادة الفحص', doctor_image: 'a/profile/p.jpg',
 	address: { city: 'دمشق', street: 'شارع الفحص', neighborhood: 'الحي' }, location: { lat: 33.5, lng: 36.3 },
 	profile_description: { parts: [{ delta: [{ insert: 'نبذة للفحص. '.repeat(30) }] }] },

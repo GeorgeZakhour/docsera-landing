@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TemplateError, centerPage, doctorHead, doctorPage, listingPage, listings, profilesSitemap, teamsByCenter } from './entity-pages.ts';
-import { centerHeadText, contactNumbers, doctorHeadText } from './site/profile-data.ts';
+import { centerHeadText, cleanLatinName, contactNumbers, doctorHeadText, doctorLatinName, isValidLatinName } from './site/profile-data.ts';
 import { SOCIAL_NETWORKS } from './site/social-links.ts';
 
 const o = { api: 'https://api.example' };
@@ -20,7 +20,7 @@ const STATES = '<div data-state="loading"><p>loading</p></div>';
 const MSGS = '<div data-state="not-found" hidden><h1>none</h1></div><div data-state="invalid" hidden><h1>bad</h1></div>';
 const DOCTOR_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="doctor" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
 	'<span data-book-label>x</span><span data-book-label>x</span><h2 data-end-title>x</h2><div class="cd is-loading">' +
-	'<img data-doctor-image alt=""><i data-doctor-tick hidden></i><h2 data-doctor-name></h2><p data-doctor-specialty></p>' +
+	'<img data-doctor-image alt=""><i data-doctor-tick hidden></i><h2 data-doctor-name></h2><p dir="ltr" lang="en" data-doctor-latin hidden><span data-doctor-latin-t></span></p><p data-doctor-specialty></p>' +
 	'<p data-doctor-card-place hidden><span data-doctor-card-place-t></span></p><b data-cd-back-name></b></div>' +
 	`<article data-sec="place" hidden><b data-doctor-clinic></b><span data-doctor-address-text></span></article>${SHARED}` +
 	`<article data-sec="prices" hidden><dl data-prices></dl></article><article data-sec="faqs" hidden><div data-faqs></div></article></div>${MSGS}</body></html>`;
@@ -323,4 +323,66 @@ test('a page of questions needs real answers from more than one doctor, each und
 	assert.match(page.lead, /رأي الطبيب الذي كتبه/);
 	// The specialty's page and the hub lead to it.
 	assert.ok(pages.find((l) => l.kind === 'specialty')!.siblings.some((g) => g.links.some((x) => x.path === page.path)));
+});
+
+// ----- The name in Latin letters --------------------------------------------------------------
+test('the Latin name rule: what is cleaned, what passes, what is refused', () => {
+	for (const ok of ['Sami Al-Najjar', "Dr. Sami O'Brien-Haddad Jr.", 'ab', 'a'.repeat(80)]) {
+		assert.equal(cleanLatinName(ok), ok);
+		assert.ok(isValidLatinName(cleanLatinName(ok)), ok);
+	}
+	assert.equal(cleanLatinName('  Sami   Najjar '), 'Sami Najjar');
+	for (const none of [null, undefined, '', '    ']) {
+		assert.equal(cleanLatinName(none), null);
+		assert.ok(isValidLatinName(cleanLatinName(none)));
+	}
+	for (const bad of ['S', ".-'", '- -', 'سامي', 'Sami النجار', 'Sami3', 'Sami_Najjar', 'Sami/Najjar', '<b>Sami</b>', 'Sami@x', 'José',
+		'İnan', 'Ｓａｍｉ', 'S\u0430mi', 'Sami’s', 'Sami – N', 'a'.repeat(81)]) {
+		assert.ok(!isValidLatinName(cleanLatinName(bad)), bad);
+		assert.equal(doctorLatinName({ name_latin: bad }), '', bad);
+	}
+	assert.equal(doctorLatinName({ name_latin: '  Sami   Najjar ' }), 'Sami Najjar');
+	for (const d of [{}, { name_latin: null }, { name_latin: 7 }, { name_latin: ['Sami'] }]) assert.equal(doctorLatinName(d), '');
+});
+
+const ldOf = (html: string) => JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1])['@graph'];
+const metaOf = (html: string, key: string) => new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)">`).exec(html)![1];
+
+test('a doctor with a Latin name: under his name, in the title, the descriptions and the data', () => {
+	const html = doctorPage(DOCTOR_SHELL, { ...doctor, name_latin: "  Sami   O'Brien " }, o);
+	const shown = 'Sami O&#39;Brien';
+	assert.ok(html.includes(`<h2 data-doctor-name style="--fs:31">د. سامي النجار</h2><p dir="ltr" lang="en" data-doctor-latin><span data-doctor-latin-t>${shown}</span></p>`));
+	assert.ok(html.includes(`<title>د. سامي النجار (${shown}) — طب الأسنان، دمشق | DocSera</title>`));
+	for (const key of ['og:title', 'twitter:title']) assert.equal(metaOf(html, key), `د. سامي النجار (${shown}) — طب الأسنان، دمشق | DocSera`);
+	for (const key of ['description', 'og:description', 'twitter:description']) {
+		assert.ok(metaOf(html, key).startsWith(`ملف د. سامي النجار (${shown}) على DocSera — طب الأسنان في دمشق: `), key);
+		assert.equal(metaOf(html, key).split(shown).length, 2, key + ' names it once');
+	}
+	const graph = ldOf(html);
+	assert.equal(graph[0].alternateName, "Sami O'Brien");
+	assert.equal(graph[0].name, 'د. سامي النجار');
+	assert.equal(embedded(html).doctor.name_latin, "Sami O'Brien");
+	// The centre's team cards neither draw nor carry it.
+	const centre = centerPage(CENTER_SHELL, { id: 'c-1', name: 'مركز' }, [{ ...doctor, name_latin: 'Sami Najjar' }], o);
+	assert.ok(!centre.includes('Sami Najjar'));
+});
+
+test('no Latin name, an invalid one or no column at all: the page is as without it', () => {
+	const without = doctorPage(DOCTOR_SHELL, doctor, o);
+	assert.match(without, /<p dir="ltr" lang="en" data-doctor-latin hidden><span data-doctor-latin-t><\/span><\/p>/);
+	assert.ok(!without.includes('alternateName":"Sami'));
+	assert.ok(!('name_latin' in embedded(without).doctor), 'a server without the column');
+	for (const name_latin of [null, '', 'S', 'سامي', 'Sami3', '<b>Sami</b>', 'a'.repeat(81)]) {
+		const html = doctorPage(DOCTOR_SHELL, { ...doctor, name_latin }, o);
+		assert.equal(embedded(html).doctor.name_latin, null);
+		assert.equal(html.replace(',"name_latin":null', ''), without, String(name_latin));
+	}
+	assert.equal(ldOf(without)[0].alternateName, undefined);
+});
+
+test('a doctor with no name of his own gets no Latin name after «طبيب»', () => {
+	const html = doctorPage(DOCTOR_SHELL, { public_token: 'T1', name_latin: 'Sami Najjar' }, o);
+	assert.match(html, /<title>طبيب \| DocSera<\/title>/);
+	assert.match(html, /data-doctor-latin hidden/);
+	assert.equal(ldOf(html)[0].alternateName, undefined);
 });

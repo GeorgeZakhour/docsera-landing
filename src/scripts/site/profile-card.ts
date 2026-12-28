@@ -15,7 +15,7 @@ export function showChip(name: string, on: boolean) {
 
 // The reading of a row (names, address, hours, services…) lives in profile-data.ts, which
 // the profile-page generator shares; this file only draws it.
-import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, contactNumbers, faqItems, hasHours, priceItems, languageNames, mapPoint, mapsUrl, parsed, phoneLabel, ranges, serviceTitles, weekLines } from './profile-data.ts';
+import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, contactNumbers, doctorLatinName, faqItems, hasHours, priceItems, languageNames, mapPoint, mapsUrl, parsed, phoneLabel, ranges, serviceTitles, weekLines } from './profile-data.ts';
 import { fireReach } from '../reach.ts';
 import { sameSocialLinks, socialTiles, type SocialLogos, type SocialNetwork } from './social-links.ts';
 
@@ -213,6 +213,7 @@ export function setHead(o: { title: string; description?: string; path: string }
 export function sameRow(drawn: any, fresh: any, also: string[] = []): boolean {
 	return !!drawn && !!fresh && [...Object.keys(drawn), ...also].every((k) => k === 'social_links'
 		? sameSocialLinks(drawn[k], fresh[k])
+		: k === 'name_latin' ? doctorLatinName(drawn) === doctorLatinName(fresh)
 		: JSON.stringify(drawn[k] ?? null) === JSON.stringify(fresh[k] ?? null));
 }
 

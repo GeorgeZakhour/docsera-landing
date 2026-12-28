@@ -79,6 +79,7 @@ const I = {
 										<i class="cd-tick" data-doctor-tick hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.500 4 4L18 8" /></svg></i>
 									</div>
 									<h2 class="cd-name" data-doctor-name></h2>
+								<p class="cd-place" dir="ltr" lang="en" data-doctor-latin hidden><span data-doctor-latin-t></span></p>
 									<p class="cd-spec" data-doctor-specialty></p>
 									<p class="cd-place" data-doctor-card-place hidden><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.pin} /><span data-doctor-card-place-t></span></p>
 									<p class="cd-offline" data-doctor-offline hidden>
@@ -202,7 +203,7 @@ const I = {
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
 	import { byData, embeddedEntity, markNotIndexable, placeholderFor, renderBio, renderContact, trackEntity, renderHours, renderLanguages, renderServices, renderPrices, renderFaqs, renderSocial, revealCards, sameRow, setHead, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
-	import { doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, doctorTags, nameFontSize } from '../scripts/site/profile-data.ts';
+	import { doctorFullName, doctorHeadText, doctorLatinName, doctorPhotoUrl, doctorPlace, doctorSpecialty, doctorTags, nameFontSize } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional doctor at /doctor/?preview=1. The flag exists only in
 	// the untracked .env.local, so a production build drops this path entirely.
@@ -298,7 +299,7 @@ const I = {
 					if (!quiet) showState('not-found');
 					return;
 				}
-				if (!sameRow(drawn, rows[0], ['social_links'])) renderDoctor(rows[0]);
+				if (!sameRow(drawn, rows[0], ['social_links', 'name_latin'])) renderDoctor(rows[0]);
 			})
 			.catch((err) => {
 				// Network failure, timeout or a server error: the token may
@@ -327,6 +328,9 @@ const I = {
 		nameEl.style.setProperty('--fs', String(nameFontSize(shown)));
 		byData('hx-name').textContent = shown;
 		byData('cd-back-name').textContent = shown;
+		const latin = fullName ? doctorLatinName(d) : '';
+		byData('doctor-latin-t').textContent = latin;
+		byData('doctor-latin').hidden = !latin;
 		setHead({ ...doctorHeadText(d), path: '/doctor/' + token });
 
 		const spec = doctorSpecialty(d), place = doctorPlace(d);

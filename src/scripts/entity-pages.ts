@@ -17,7 +17,7 @@
 // `npm test` and the image build both run these edits against the real shells.
 import {
 	BIO_CLAMP, CENTER_PLACEHOLDER, SERVICES_SHOWN, bioText, centerAddress, centerHours, centerImageUrl, centerName,
-	centerHeadText, centerNameFontSize, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
+	centerHeadText, centerNameFontSize, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorLatinName, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
 	isPhysician, languageNames, mapPoint, mapsUrl, nameFontSize, parsed, placeholderFor, serviceTitles, stringList,
 	contactNumbers, doctorTags, faqItems, isDental, phoneLabel, priceItems, weekLines, type ContactNumber, type FaqItem, type PriceItem,
 } from './site/profile-data.ts';
@@ -38,7 +38,7 @@ export interface Options { api: string; listings?: Listing[] }
 // list is a second gate, so a column added to a view later never reaches static HTML by
 // accident. The clinic's public numbers are here; the sign-in phone and every e-mail are not.
 const DOCTOR_FIELDS = [
-	'id', 'public_token', 'title', 'first_name', 'middle_name', 'last_name', 'gender', 'placeholder_style',
+	'id', 'public_token', 'title', 'first_name', 'middle_name', 'last_name', 'name_latin', 'gender', 'placeholder_style',
 	'specialty', 'specialties', 'specialty_key', 'clinic', 'address', 'location', 'doctor_image',
 	'profile_description', 'opening_hours', 'offered_services', 'pricing', 'faqs', 'languages',
 	'is_bookable_subscription', 'verification_status', 'require_confirmation', 'messages_enabled', 'is_messageable_subscription',
@@ -46,15 +46,16 @@ const DOCTOR_FIELDS = [
 	'contact_mobile', 'contact_phones',
 	'social_links',
 ];
-const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'pricing', 'faqs', 'languages', 'location', 'contact_mobile', 'contact_phones', 'social_links'].includes(k));
+const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'pricing', 'faqs', 'languages', 'location', 'contact_mobile', 'contact_phones', 'social_links', 'name_latin'].includes(k));
 const CENTER_FIELDS = [
 	'id', 'name', 'type', 'description', 'address', 'location', 'center_image', 'logo_url',
 	'opening_hours', 'specialties', 'offered_services', 'languages', 'insurance_accepted', 'facilities',
 	'mobile_number', 'phones',
 	'social_links',
 ];
-// Of social_links only what may be shown is carried.
-const pick = (row: Row, fields: string[]) => Object.fromEntries(fields.filter((k) => row[k] !== undefined).map((k) => [k, k === 'social_links' ? parseSocialLinks(row[k]) : row[k]]));
+// Of social_links and name_latin only what may be shown is carried.
+const carried = (row: Row, k: string) => (k === 'social_links' ? parseSocialLinks(row[k]) : k === 'name_latin' ? doctorLatinName(row) || null : row[k]);
+const pick = (row: Row, fields: string[]) => Object.fromEntries(fields.filter((k) => row[k] !== undefined).map((k) => [k, carried(row, k)]));
 
 // ----- Escaping -----------------------------------------------------------------------------
 export const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -216,6 +217,7 @@ export function doctorHead(d: Row, o: Options): Head {
 					'@type': isDental(d) ? 'Dentist' : isPhysician(d) ? 'Physician' : 'MedicalBusiness',
 					'@id': url + '#provider',
 					name: shown,
+					alternateName: (full && doctorLatinName(d)) || undefined,
 					url,
 					image: photo || undefined,
 					description: bio ? cut(bio, 300) : description,
@@ -318,6 +320,8 @@ export function doctorPage(shell: string, d: Row, o: Options): string {
 
 	p.text('data-doctor-name', shown).attr('data-doctor-name', 'style', `--fs:${nameFontSize(shown)}`);
 	p.text('data-doctor-specialty', spec || 'طبيب').text('data-cd-back-name', shown);
+	const latin = full ? doctorLatinName(d) : '';
+	if (latin) p.text('data-doctor-latin-t', latin).show('data-doctor-latin');
 	if (place.where) p.text('data-doctor-card-place-t', place.where).show('data-doctor-card-place');
 	if (d.verification_status === 'verified') p.show('data-doctor-tick');
 	p.attr('data-doctor-image', 'alt', full).attr('data-doctor-image', 'src', doctorPhotoUrl(o.api, d) || placeholderFor(d));

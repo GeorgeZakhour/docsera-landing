@@ -41,6 +41,18 @@ export function doctorFullName(d: any): string {
 	return [d.title, d.first_name, d.middle_name, d.last_name].map(clean).filter(Boolean).join(' ');
 }
 
+// The name in Latin letters (`doctors.name_latin`): 2–80 of A–Z, space, «.», «'», «-», with at
+// least one letter. The server holds the same rule; the site shows a stored value only when it
+// passes it here too. A server without the column sends no key: that is «no Latin name».
+export const cleanLatinName = (typed: unknown): string | null => (typeof typed === 'string' ? typed.replace(/\s+/g, ' ').trim() : '') || null;
+export const isValidLatinName = (c: string | null): boolean => c === null || (c.length >= 2 && c.length <= 80 && /^[A-Za-z .'-]+$/.test(c) && /[A-Za-z]/.test(c));
+
+/** The doctor's Latin name as it may be shown, or ''. */
+export function doctorLatinName(d: any): string {
+	const c = cleanLatinName(d?.name_latin);
+	return c !== null && isValidLatinName(c) ? c : '';
+}
+
 export function doctorSpecialty(d: any): string {
 	return clean(d.specialty) || (Array.isArray(d.specialties) && d.specialties.length > 0 ? clean(d.specialties[0]) : '');
 }
@@ -310,7 +322,10 @@ export function faqItems(v: any): FaqItem[] {
 export const listed = (parts: string[]) => (parts.length < 2 ? parts.join('') : parts.slice(0, -1).join('، ') + '، و' + parts[parts.length - 1]);
 
 export function doctorHeadText(d: any): { title: string; description: string } {
-	const shown = doctorFullName(d) || 'طبيب', spec = doctorSpecialty(d), place = doctorPlace(d);
+	const full = doctorFullName(d), spec = doctorSpecialty(d), place = doctorPlace(d);
+	// «د. سامي النجار (Sami Al-Najjar)»: once, right after the name — never after a bare «طبيب».
+	const latin = full ? doctorLatinName(d) : '';
+	const shown = full || 'طبيب', named = latin ? `${shown} (${latin})` : shown;
 	const what = [spec, place.city].filter(Boolean).join('، ');
 	const has = [
 		contactNumbers(d, 'doctor').length > 0 && 'رقم العيادة',
@@ -320,8 +335,8 @@ export function doctorHeadText(d: any): { title: string; description: string } {
 		priceItems(d.pricing).length > 0 && 'أسعار الخدمات',
 		d.is_bookable_subscription === true && 'حجز المواعيد',
 	].filter(Boolean) as string[];
-	const lead = `ملف ${shown} على DocSera` + (spec ? ` — ${spec}` : '') + (place.city ? ` في ${place.city}` : '');
-	return { title: `${shown}${what ? ` — ${what}` : ''} | DocSera`, description: has.length ? `${lead}: ${listed(has)}.` : `${lead}.` };
+	const lead = `ملف ${named} على DocSera` + (spec ? ` — ${spec}` : '') + (place.city ? ` في ${place.city}` : '');
+	return { title: `${named}${what ? ` — ${what}` : ''} | DocSera`, description: has.length ? `${lead}: ${listed(has)}.` : `${lead}.` };
 }
 
 export function centerHeadText(c: any, team: any[]): { title: string; description: string } {
