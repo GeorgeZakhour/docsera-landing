@@ -22,6 +22,7 @@ import {
 	contactNumbers, doctorTags, phoneLabel, weekLines, type ContactNumber,
 } from './site/profile-data.ts';
 import { listings, listingsOf, type Listing } from './site/listing-data.ts';
+import { parseSocialLinks, socialLogosIn, socialTiles } from './site/social-links.ts';
 
 export { listings, listingsOf, type Listing };
 
@@ -43,14 +44,17 @@ const DOCTOR_FIELDS = [
 	'is_bookable_subscription', 'verification_status', 'require_confirmation', 'messages_enabled', 'is_messageable_subscription',
 	// The numbers the clinic published for patients — never `phone_number`, the sign-in number.
 	'contact_mobile', 'contact_phones',
+	'social_links',
 ];
-const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'languages', 'location', 'contact_mobile', 'contact_phones'].includes(k));
+const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'languages', 'location', 'contact_mobile', 'contact_phones', 'social_links'].includes(k));
 const CENTER_FIELDS = [
 	'id', 'name', 'type', 'description', 'address', 'location', 'center_image', 'logo_url',
 	'opening_hours', 'specialties', 'offered_services', 'languages', 'insurance_accepted', 'facilities',
 	'mobile_number', 'phones',
+	'social_links',
 ];
-const pick = (row: Row, fields: string[]) => Object.fromEntries(fields.filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
+// Of social_links only what may be shown is carried.
+const pick = (row: Row, fields: string[]) => Object.fromEntries(fields.filter((k) => row[k] !== undefined).map((k) => [k, k === 'social_links' ? parseSocialLinks(row[k]) : row[k]]));
 
 // ----- Escaping -----------------------------------------------------------------------------
 export const esc = (s: any) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -267,6 +271,15 @@ function writeContact(p: Page, numbers: ContactNumber[]) {
 	p.fill('data-phones', numbers.map((n) => `<li><a href="tel:${esc(n.tel)}" dir="ltr">${esc(n.text)}</a><span>${esc(phoneLabel(n.kind))}</span></li>`).join(''));
 }
 
+/** The social accounts, with the logo addresses the built shell names. */
+function writeSocial(p: Page, row: Row) {
+	const links = parseSocialLinks(row.social_links);
+	if (!links.length) return;
+	const logos = socialLogosIn(p.html);
+	if (links.some((l) => !logos[l.network])) throw new TemplateError('shell changed: a social network has no logo');
+	p.show('data-sec="social"').fill('data-social-list', socialTiles(links, logos));
+}
+
 function embed(p: Page, data: any) {
 	p.swap(/<\/body>/, 'the body end', `<script type="application/json" id="entity-data">${scriptJson(data)}</script></body>`);
 }
@@ -300,6 +313,7 @@ export function doctorPage(shell: string, d: Row, o: Options): string {
 		p.show('data-sec="place"').text('data-doctor-clinic', place.title).text('data-doctor-address-text', place.sub);
 	}
 	writeContact(p, contactNumbers(d, 'doctor'));
+	writeSocial(p, d);
 	writeShared(p, d, d.profile_description, d.opening_hours, { langs: true });
 	embed(p, { doctor: pick(d, DOCTOR_FIELDS) });
 	return p.html;
@@ -403,6 +417,7 @@ export function centerPage(shell: string, c: Row, team: Row[], o: Options): stri
 		if (team.length === 1) p.addClass('data-team', 'solo');
 	}
 	writeContact(p, contactNumbers(c, 'center'));
+	writeSocial(p, c);
 	writeShared(p, c, c.description, centerHours(c, team), { langs: true });
 	embed(p, { center: pick(c, CENTER_FIELDS), team: team.map((d) => pick(d, TEAM_FIELDS)) });
 	return p.html;

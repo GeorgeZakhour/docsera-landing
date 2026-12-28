@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TemplateError, centerPage, doctorHead, doctorPage, listingPage, listings, profilesSitemap, teamsByCenter } from './entity-pages.ts';
 import { centerHeadText, contactNumbers, doctorHeadText } from './site/profile-data.ts';
+import { SOCIAL_NETWORKS } from './site/social-links.ts';
 
 const o = { api: 'https://api.example' };
 const HEAD = '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><meta name="description" content="generic"><meta property="og:title" content="generic"><meta name="twitter:card" content="summary_large_image"><title>generic</title></head>';
@@ -12,7 +13,9 @@ const SHARED = '<article data-sec="bio" hidden><p class="bio" data-bio></p><butt
 	'<article data-sec="hours" hidden><dl data-week></dl></article>' +
 	'<article data-sec="services" hidden><ul class="svc" data-services></ul><button data-svc-more hidden>all</button></article>' +
 	'<article data-sec="langs" hidden><div data-langs></div></article><a data-map-link href="#" hidden>map</a>' +
-	'<article data-sec="call" hidden><ul data-phones></ul><a data-call href="#">call</a></article>';
+	'<article data-sec="call" hidden><ul data-phones></ul><a data-call href="#">call</a></article>' +
+	'<article data-sec="social" hidden><ul class="social" data-social-list></ul><template data-social-logos>' +
+	SOCIAL_NETWORKS.map((n) => `<img data-logo="${n}" src="/_astro/${n}.hash.svg" alt>`).join('') + '</template></article>';
 const STATES = '<div data-state="loading"><p>loading</p></div>';
 const MSGS = '<div data-state="not-found" hidden><h1>none</h1></div><div data-state="invalid" hidden><h1>bad</h1></div>';
 const DOCTOR_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="doctor" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
@@ -215,4 +218,43 @@ test('the sitemap also names every listing page, percent-encoded', () => {
 	const xml = profilesSitemap([doctor], [], pages);
 	for (const l of pages) assert.ok(xml.includes(`<loc>https://docsera.app${encodeURI(l.path)}</loc>`), l.path);
 	assert.ok(!/[\u0600-\u06FF]/.test(xml), 'no raw Arabic in the sitemap');
+});
+
+// ----- Social accounts -----------------------------------------------------------------------
+const embedded = (html: string) => JSON.parse(/<script type="application\/json" id="entity-data">([\s\S]*?)<\/script>/.exec(html)![1]);
+
+test('the social accounts are on both profile pages and in their rows, safe ones only', () => {
+	const social_links = [
+		{ network: 'instagram', url: 'https://www.instagram.com/clinic' },
+		{ network: 'facebook', url: 'https://evil.example/clinic' },
+		{ network: 'x', url: 'https://x.com/clinic', note: 'extra' },
+	];
+	const doctorHtml = doctorPage(DOCTOR_SHELL, { ...doctor, social_links }, o);
+	const centerHtml = centerPage(CENTER_SHELL, { id: 'c-1', name: 'مركز', social_links }, [{ ...doctor, social_links }], o);
+	const safe = [{ network: 'instagram', url: 'https://www.instagram.com/clinic' }, { network: 'x', url: 'https://x.com/clinic' }];
+	for (const html of [doctorHtml, centerHtml]) {
+		assert.match(html, /<article data-sec="social">/);
+		assert.match(html, /<a href="https:\/\/www\.instagram\.com\/clinic" target="_blank" rel="noopener nofollow" data-social="instagram"/);
+		assert.match(html, /<img src="\/_astro\/x\.hash\.svg"/);
+		assert.ok(!html.includes('evil.example'));
+		assert.ok(!html.includes('sameAs'), 'not in the schema.org data');
+	}
+	assert.deepEqual(embedded(doctorHtml).doctor.social_links, safe);
+	assert.deepEqual(embedded(centerHtml).center.social_links, safe);
+	assert.ok(!('social_links' in embedded(centerHtml).team[0]), 'a team card does not carry them');
+	// The sign-in phone and every e-mail still never reach the page.
+	for (const secret of ['x@example.com', '0999', 'REF1', 'phone_number']) assert.ok(!doctorHtml.includes(secret), secret);
+});
+
+test('no accounts, no card; a value that is not a list draws nothing', () => {
+	for (const social_links of [undefined, null, [], { instagram: 'https://www.instagram.com/x' }, 'junk', 7]) {
+		const html = doctorPage(DOCTOR_SHELL, { ...doctor, social_links }, o);
+		assert.match(html, /<article data-sec="social" hidden>/);
+		assert.match(html, /<ul class="social" data-social-list><\/ul>/);
+	}
+});
+
+test('a shell without a logo for a stored network is refused', () => {
+	const row = { ...doctor, social_links: [{ network: 'x', url: 'https://x.com/clinic' }] };
+	assert.throws(() => doctorPage(DOCTOR_SHELL.replace('data-logo="x"', 'data-logo="gone"'), row, o), TemplateError);
 });

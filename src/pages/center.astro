@@ -17,6 +17,7 @@ import Layout from '../layouts/Layout.astro';
 import Footer from '../components/Footer.astro';
 import EntityCta from '../components/EntityCta.astro';
 import SiteHeader from '../components/site/SiteHeader.astro';
+import SocialList from '../components/site/SocialList.astro';
 
 const silk = '/images/home/3d/silk-860.webp 860w, /images/home/3d/silk-1600.webp 1600w';
 const I = {
@@ -32,6 +33,7 @@ const I = {
 	build: '<path d="M4 20.500h16M6 20.500V5.500A1.500 1.500 0 0 1 7.500 4h9A1.500 1.500 0 0 1 18 5.500v15M12 7.500v4M10 9.500h4M10 20.500v-4h4v4"/>',
 	go: '<path d="m4 11 16-7-7 16-2.200-6.800z"/>',
 	phone: '<path d="M6.500 4h3l1.600 4.200-2 1.400a11 11 0 0 0 5.300 5.300l1.400-2 4.200 1.600v3a2.500 2.500 0 0 1-2.700 2.500A14.300 14.300 0 0 1 4 6.700 2.500 2.500 0 0 1 6.500 4z"/>',
+	share: '<circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="m8.7 10.7 6.6-3.9M8.7 13.3l6.6 3.9"/>',
 	cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
 };
 ---
@@ -157,6 +159,10 @@ const I = {
 							<a class="go" data-call href="#"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.phone} />اتصل</a>
 						</div>
 					</article>
+					<article class="sc" data-sec="social" hidden>
+						<header><i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.share} /></i><h2>حسابات التواصل الاجتماعي</h2></header>
+						<SocialList />
+					</article>
 					<article class="sc" data-sec="langs" hidden>
 						<header><i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.globe} /></i><h2>اللغات المتحدث بها</h2></header>
 						<div class="langs" data-langs></div>
@@ -206,7 +212,7 @@ const I = {
 <script>
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
-	import { byData, embeddedEntity, markNotIndexable, parsed, placeholderFor, renderBio, renderContact, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showChip, showSec, startCard, stringList, trackEntity, wireSheet } from '../scripts/site/profile-card';
+	import { byData, embeddedEntity, markNotIndexable, parsed, placeholderFor, renderBio, renderContact, renderHours, renderLanguages, renderServices, renderSocial, revealCards, sameRow, setHead, setMapLink, showChip, showSec, startCard, stringList, trackEntity, wireSheet } from '../scripts/site/profile-card';
 	import { CENTER_PLACEHOLDER, centerAddress, centerHeadText, centerHours, centerImageUrl, centerName, centerNameFontSize, centerTypeLabel, doctorFullName, doctorPhotoUrl } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional centre at /center/?preview=1. The flag exists only in
@@ -280,7 +286,8 @@ const I = {
 			return;
 		}
 
-		// select=*: whole rows. A list by name of columns once left the clinic's numbers
+		// select=*: social_links is never named in a select list (a server without the column
+		// would refuse the whole request), and a list by name once left the clinic's numbers
 		// out, so the refresh took «رقم العيادة» off the page.
 		const url = SUPABASE_URL + '/rest/v1/public_centers' +
 			'?select=*' +
@@ -305,7 +312,7 @@ const I = {
 					if (!quiet) showState('not-found');
 					return;
 				}
-				if (!sameRow(drawn, rows[0])) renderCenter(rows[0]);
+				if (!sameRow(drawn, rows[0], ['social_links'])) renderCenter(rows[0]);
 				fetchTeam(id, rows[0], quiet);
 			})
 			.catch((err) => {
@@ -401,6 +408,7 @@ const I = {
 		showSec('place', !!addr);
 		setMapLink(c.location);
 		renderContact(c, 'center');
+		renderSocial(c);
 
 		applyBookable(false);
 		renderImage(c, name);

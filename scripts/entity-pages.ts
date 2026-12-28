@@ -25,6 +25,7 @@ import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/
 import path from 'node:path';
 import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config/supabase-public.ts';
 import { ID_RE, centerPage, doctorPage, listingPage, listings, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
+import { SOCIAL_NETWORKS } from '../src/scripts/site/social-links.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes('--' + name);
@@ -96,7 +97,13 @@ async function pruneListings(dir: string, keep: Set<string>): Promise<number> {
 	return gone;
 }
 
-// Fictional rows for --check: every section filled, so every edit is exercised.
+// Fictional rows for --check: every section filled, so every edit is exercised. All nine
+// social networks, so a logo missing from a built shell stops the build.
+const CHECK_SOCIAL = [
+	'https://www.facebook.com/check', 'https://www.instagram.com/check', 'https://wa.me/963900000000', 'https://t.me/check',
+	'https://www.youtube.com/@check', 'https://www.tiktok.com/@check', 'https://www.linkedin.com/in/check', 'https://x.com/check',
+	'https://www.snapchat.com/add/check',
+].map((url, i) => ({ network: SOCIAL_NETWORKS[i], url }));
 const CHECK_DOCTOR: Row = {
 	id: '00000000-0000-4000-8000-000000000001', public_token: 'check001', title: 'د.', first_name: 'اسم', middle_name: 'أوسط', last_name: 'للفحص',
 	gender: 'ذكر', specialty: 'طب الأسنان', specialty_key: 'dentistry', clinic: 'عيادة الفحص', doctor_image: 'a/profile/p.jpg',
@@ -106,6 +113,7 @@ const CHECK_DOCTOR: Row = {
 	offered_services: { 'خدمة 1': '', 'خدمة 2': '', 'خدمة 3': '', 'خدمة 4': '', 'خدمة 5': '', 'خدمة 6': '', 'خدمة 7': '' },
 	languages: ['ar', 'en'], is_bookable_subscription: true, verification_status: 'verified', require_confirmation: false,
 	contact_mobile: '00963900000000', contact_phones: [{ city_code: '011', number: '0000000' }],
+	social_links: CHECK_SOCIAL,
 };
 const CHECK_CENTER: Row = {
 	id: '00000000-0000-4000-8000-0000000000c1', name: 'مركز الفحص', type: 'medical_center', description: 'نبذة عن المركز. '.repeat(30),
@@ -113,6 +121,7 @@ const CHECK_CENTER: Row = {
 	opening_hours: { sat: [{ from: '09:00', to: '14:00' }] }, specialties: ['طب الأسنان'], languages: ['ar'],
 	offered_services: ['خدمة 1', 'خدمة 2', 'خدمة 3', 'خدمة 4', 'خدمة 5', 'خدمة 6', 'خدمة 7'], insurance_accepted: ['تأمين'], facilities: ['مرفق'],
 	mobile_number: '00963900000000', phones: [{ city_code: '011', number: '0000000' }],
+	social_links: CHECK_SOCIAL,
 };
 
 async function main(): Promise<number> {

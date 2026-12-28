@@ -17,6 +17,7 @@ export function showChip(name: string, on: boolean) {
 // the profile-page generator shares; this file only draws it.
 import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, contactNumbers, hasHours, languageNames, mapPoint, mapsUrl, parsed, phoneLabel, ranges, serviceTitles, weekLines } from './profile-data.ts';
 import { fireReach } from '../reach.ts';
+import { sameSocialLinks, socialTiles, type SocialLogos, type SocialNetwork } from './social-links.ts';
 
 export { hasHours, isPhysician, parsed, placeholderFor, stringList } from './profile-data.ts';
 
@@ -116,11 +117,21 @@ export function renderContact(row: any, entity: 'doctor' | 'center') {
 	}));
 }
 
-// ----- Reach: the view, and the taps on «اتصل» and the map -----------------------------------
+/** The doctor's / centre's social accounts, one tile each; the card hides without any. */
+export function renderSocial(row: any) {
+	const logos: SocialLogos = {};
+	document.querySelector<HTMLTemplateElement>('template[data-social-logos]')?.content.querySelectorAll<HTMLImageElement>('img[data-logo]')
+		.forEach((img) => { logos[img.dataset.logo as SocialNetwork] = img.getAttribute('src') || ''; });
+	const tiles = socialTiles(row?.social_links, logos);
+	byData('social-list').innerHTML = tiles;
+	showSec('social', !!tiles);
+}
+
+// ----- Reach: the view, and the taps on «اتصل», the map and the social tiles -----------------
 let tracked: { entity: 'doctor' | 'center'; id: unknown } | null = null;
 /**
  * Counts this profile as seen (once per browser session) and, from then on, every tap on a
- * number or on the map link. Safe to call again when the profile is redrawn.
+ * number, on the map link or on a social account (the network's name only, never the address). Safe to call again when the profile is redrawn.
  */
 export function trackEntity(entity: 'doctor' | 'center', id: unknown) {
 	fireReach(entity, id, 'profile_viewed', true);
@@ -128,9 +139,11 @@ export function trackEntity(entity: 'doctor' | 'center', id: unknown) {
 	tracked = { entity, id };
 	if (!first) return;
 	document.addEventListener('click', (e) => {
-		const hit = (e.target as Element | null)?.closest?.('[data-call], [data-phones] a, [data-map-link]');
+		const hit = (e.target as Element | null)?.closest?.('[data-call], [data-phones] a, [data-map-link], a[data-social]');
 		if (!hit || !tracked) return;
-		fireReach(tracked.entity, tracked.id, hit.matches('[data-map-link]') ? 'directions_opened' : 'phone_clicked');
+		const network = hit.getAttribute('data-social');
+		if (network) fireReach(tracked.entity, tracked.id, 'social_clicked', false, { network });
+		else fireReach(tracked.entity, tracked.id, hit.matches('[data-map-link]') ? 'directions_opened' : 'phone_clicked');
 	});
 }
 
@@ -166,9 +179,15 @@ export function setHead(o: { title: string; description?: string; path: string }
 	});
 }
 
-/** True when `fresh` says nothing new about the columns `drawn` was drawn from. */
-export function sameRow(drawn: any, fresh: any): boolean {
-	return !!drawn && !!fresh && Object.keys(drawn).every((k) => JSON.stringify(drawn[k] ?? null) === JSON.stringify(fresh[k] ?? null));
+/**
+ * True when `fresh` says nothing new about the columns `drawn` was drawn from. `also` names
+ * columns to compare even when `drawn` never had them (a page written before the column
+ * existed). `social_links` counts as changed only when the row it draws changes.
+ */
+export function sameRow(drawn: any, fresh: any, also: string[] = []): boolean {
+	return !!drawn && !!fresh && [...Object.keys(drawn), ...also].every((k) => k === 'social_links'
+		? sameSocialLinks(drawn[k], fresh[k])
+		: JSON.stringify(drawn[k] ?? null) === JSON.stringify(fresh[k] ?? null));
 }
 
 /** A profile that does not exist must not be indexed as a page of its own. */

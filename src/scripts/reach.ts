@@ -111,8 +111,8 @@ export function visitProps(): Record<string, string> {
  * every figure that counts the app's events counts the site's. `once` limits it to one per
  * browser session (a view); a tap counts every time.
  */
-export function fireReach(entity: 'doctor' | 'center', id: unknown, what: 'profile_viewed' | 'phone_clicked' | 'directions_opened', once = false): void {
-	const ev = eventFor(entity + '_' + what, entity === 'doctor' ? 'doctor_id' : 'center_id', id, visitProps());
+export function fireReach(entity: 'doctor' | 'center', id: unknown, what: 'profile_viewed' | 'phone_clicked' | 'directions_opened' | 'social_clicked', once = false, extra: Record<string, string> = {}): void {
+	const ev = eventFor(entity + '_' + what, entity === 'doctor' ? 'doctor_id' : 'center_id', id, { ...visitProps(), ...extra });
 	if (!ev) return;
 	fireBeacon(ev.name, 'reach', once ? 'ds_' + what + '_' + entity + '_' + id : null, ev.properties);
 }
