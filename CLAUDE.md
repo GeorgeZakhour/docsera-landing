@@ -111,6 +111,34 @@ could be indexed. `/pro` and `/pro/day` declared the home page too.
   and `node build/entity-pages.mjs --shell-root dist --out dist/_gen` (reads the
   PRODUCTION public views, read-only).
 
+### Reach from the site, the clinic's number, and listing pages (2026-12-28)
+
+- **A profile page reports under the app's own event names**, keyed by the row's `id`:
+  `doctor_profile_viewed` (once per browser session), `doctor_phone_clicked`,
+  `doctor_directions_opened`, and the `center_*` family (`fireReach` in `src/scripts/reach.ts`).
+  Every reach figure (the nightly rollup, `rpc_get_my_reach`, Admin's reach tab) already
+  counts those names, so there is no database or app change behind this — and none may be
+  needed for it: never rename them, never send them without a UUID id (`eventFor` returns
+  null; a reader casts the id). `source` is the `?s=` tag or `web`; `ref` is the class of the
+  referrer (`google`, `bing`, `instagram`, `ai`, …), never an address. The older
+  `*_qr_scanned` beacon is unchanged.
+- **Robots are never counted**: `fireBeacon` returns for `isRobot(...)`
+  (`src/scripts/site/visit.ts` — crawler names, link previews, monitors, `navigator.webdriver`).
+  A new crawler that runs scripts is added to that list, with a test.
+- **«رقم العيادة»**: the page shows the numbers the clinic published for patients —
+  `contact_mobile` + `contact_phones` (doctor), `mobile_number` + `phones` (centre), the app's
+  contact card columns — as text, `tel:` links and `telephone` in JSON-LD
+  (`contactNumbers` in `profile-data.ts`). Never `phone_number` (the sign-in number), never an
+  e-mail; a test fails if either reaches a page.
+- **Listing pages** (`/doctors/<specialty>/<city>/<neighbourhood>/`, plus `دكتورة` and
+  `الجمعة` under a city, the specialty's own page and the hub `/doctors/`): which exist and
+  what they say is `src/scripts/site/listing-data.ts`; the shell is `src/pages/doctors.astro`;
+  the generator writes them into `/_gen/doctors/…/index.html` and removes the ones no doctor
+  supports any more. Rules that are tested: a page exists only for a specialty and a place a
+  public doctor really has; no page counts doctors or says «أفضل»; an address segment is
+  letters, digits and `-` only; a doctor's own page links to no listing (the way up is in his
+  breadcrumb data only — his page stays his). nginx answers 404 for an address with no page.
+
 ## Pro request form (`/pro/join`)
 
 The two main buttons on `/pro` open a three-step form instead of WhatsApp. A sent request

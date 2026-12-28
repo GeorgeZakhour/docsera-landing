@@ -66,4 +66,20 @@ jobs:
           path=$(grep -o '<loc>https://docsera.app/center/[^<]*' profiles.xml | head -1 | sed 's|<loc>https://docsera.app||')
           test -n "$path"
           curl -fsS "$B$path" | grep -q "<link rel=\"canonical\" href=\"https://docsera.app$path\">"
-          echo "image serves the site and the profile pages"
+          # the profile page has a place for the clinic's number
+          grep -q 'data-sec="call"' doctor.html
+
+          # a listing page, taken from the same sitemap: served at its percent-encoded
+          # address, with its canonical, its list, and a link to a profile
+          path=$(grep -o '<loc>https://docsera.app/doctors/[^<]*/[^<]*/' profiles.xml | head -1 | sed 's|<loc>https://docsera.app||')
+          test -n "$path"
+          curl -fsS "$B$path" > listing.html
+          grep -q "<link rel=\"canonical\" href=\"https://docsera.app$path\">" listing.html
+          grep -q '"ItemList"' listing.html
+          grep -q 'class="lc" href="/doctor/' listing.html
+          # without the last slash it redirects; a page no doctor supports is a 404
+          test "$(code "${path%/}")" = 301
+          test "$(code "${path}x-none/")" = 404
+          test "$(code /doctors/)" = 200
+          test "$(code /_gen/doctors/index.html)" = 404
+          echo "image serves the site, the profile pages and the listing pages"
