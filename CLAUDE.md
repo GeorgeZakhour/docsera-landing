@@ -130,6 +130,17 @@ could be indexed. `/pro` and `/pro/day` declared the home page too.
   contact card columns — as text, `tel:` links and `telephone` in JSON-LD
   (`contactNumbers` in `profile-data.ts`). Never `phone_number` (the sign-in number), never an
   e-mail; a test fails if either reaches a page.
+- **Social accounts (2026-12-28, DocSera doc 198):** the doctor and centre pages draw the row
+  «حسابات التواصل الاجتماعي» from `social_links` on `public_doctors` / `public_centers` — one
+  tile per account, the network's OFFICIAL logo as an `<img>` of the files in
+  `src/assets/social/` (byte copies of DocSera `assets/icons/social/`; source and licence in
+  that folder's `SOURCES.md` — never recolour, redraw or inline one, never a generic icon),
+  `target="_blank" rel="noopener nofollow"`, never `sameAs` in JSON-LD. The server stores
+  canonical addresses only (`fn_social_links_clean`); `isSafeSocialUrl` in
+  `src/scripts/site/social-links.ts` is the second check on the reading side — https, the
+  network's own host, nothing else becomes an `href`. `socialTiles` is the ONE renderer for
+  the generator and the browser. A tap sends `doctor_social_clicked` / `center_social_clicked`
+  with the network NAME only. With no accounts, or before the column exists, no card is drawn.
 - **Listing pages** (`/doctors/<specialty>/<city>/<neighbourhood>/`, plus `دكتورة` and
   `الجمعة` under a city, the specialty's own page and the hub `/doctors/`): which exist and
   what they say is `src/scripts/site/listing-data.ts`; the shell is `src/pages/doctors.astro`;
