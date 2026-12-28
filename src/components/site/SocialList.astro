@@ -1,0 +1,31 @@
+---
+// The row of a profile's social accounts, inside the page's «sc» card. It stays empty here:
+// the profile-page generator and the page's script fill it (scripts/site/social-links.ts),
+// with the logo addresses the inert <template> below carries — so the bundler alone names
+// the files.
+import facebook from '../../assets/social/facebook.svg?url&no-inline';
+import instagram from '../../assets/social/instagram.svg?url&no-inline';
+import whatsapp from '../../assets/social/whatsapp.svg?url&no-inline';
+import telegram from '../../assets/social/telegram.svg?url&no-inline';
+import youtube from '../../assets/social/youtube.svg?url&no-inline';
+import tiktok from '../../assets/social/tiktok.svg?url&no-inline';
+import linkedin from '../../assets/social/linkedin.svg?url&no-inline';
+import x from '../../assets/social/x.svg?url&no-inline';
+import snapchat from '../../assets/social/snapchat.svg?url&no-inline';
+
+const logos = { facebook, instagram, whatsapp, telegram, youtube, tiktok, linkedin, x, snapchat };
+---
+
+<ul class="social" data-social-list></ul>
+<template data-social-logos>{Object.entries(logos).map(([network, src]) => <img data-logo={network} src={src} alt="" />)}</template>
+
+<style>
+	/* The tiles are written after the build, so their rules are global under the list. Always
+	   white: the networks ask for a light ground, and X and TikTok are black marks. */
+	.social { display: flex; flex-wrap: wrap; gap: 9px; margin: 0; padding: 0; list-style: none; }
+	.social :global(a) { display: grid; place-items: center; width: 48px; height: 48px; background: #fff; border: 1px solid var(--line); border-radius: 12px; transition: border-color .2s ease, box-shadow .2s ease; }
+	.social :global(a:hover) { border-color: #BFE7E2; box-shadow: 0 10px 22px -16px rgba(0, 70, 74, .6); }
+	.social :global(a:focus-visible) { outline: 3px solid var(--main); outline-offset: 2px; }
+	.social :global(img) { display: block; width: 26px; height: 26px; object-fit: contain; }
+	@media (prefers-reduced-motion: reduce) { .social :global(a) { transition: none; } }
+</style>
