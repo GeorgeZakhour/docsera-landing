@@ -19,7 +19,7 @@ import {
 	BIO_CLAMP, CENTER_PLACEHOLDER, SERVICES_SHOWN, bioText, centerAddress, centerHours, centerImageUrl, centerName,
 	centerHeadText, centerNameFontSize, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
 	isPhysician, languageNames, mapPoint, mapsUrl, nameFontSize, parsed, placeholderFor, serviceTitles, stringList,
-	weekLines,
+	contactNumbers, phoneLabel, weekLines, type ContactNumber,
 } from './site/profile-data.ts';
 
 export const SITE = 'https://docsera.app';
@@ -31,17 +31,20 @@ export interface Options { api: string }
 // ----- What a page carries of a row ---------------------------------------------------------
 // Only the columns the page draws. The views already blank every private column; this
 // list is a second gate, so a column added to a view later never reaches static HTML by
-// accident. Contact numbers and e-mail are not drawn by the page and are not here.
+// accident. The clinic's public numbers are here; the sign-in phone and every e-mail are not.
 const DOCTOR_FIELDS = [
 	'id', 'public_token', 'title', 'first_name', 'middle_name', 'last_name', 'gender', 'placeholder_style',
 	'specialty', 'specialties', 'specialty_key', 'clinic', 'address', 'location', 'doctor_image',
 	'profile_description', 'opening_hours', 'offered_services', 'languages',
 	'is_bookable_subscription', 'verification_status', 'require_confirmation', 'messages_enabled', 'is_messageable_subscription',
+	// The numbers the clinic published for patients — never `phone_number`, the sign-in number.
+	'contact_mobile', 'contact_phones',
 ];
-const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'languages', 'location'].includes(k));
+const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'languages', 'location', 'contact_mobile', 'contact_phones'].includes(k));
 const CENTER_FIELDS = [
 	'id', 'name', 'type', 'description', 'address', 'location', 'center_image', 'logo_url',
 	'opening_hours', 'specialties', 'offered_services', 'languages', 'insurance_accepted', 'facilities',
+	'mobile_number', 'phones',
 ];
 const pick = (row: Row, fields: string[]) => Object.fromEntries(fields.filter((k) => row[k] !== undefined).map((k) => [k, row[k]]));
 
@@ -210,6 +213,7 @@ export function doctorHead(d: Row, o: Options): Head {
 					address: addressLd(d.address, doctorAddress({ ...parsed(d.address), city: '' })),
 					geo: geoLd(d.location),
 					hasMap: mapPoint(d.location) ? mapsUrl(mapPoint(d.location)!) : undefined,
+					telephone: contactNumbers(d, 'doctor')[0]?.tel,
 					openingHoursSpecification: hoursLd(d.opening_hours),
 					knowsLanguage: stringList(d.languages),
 					knowsAbout: services,
@@ -248,6 +252,13 @@ function writeShared(p: Page, row: Row, bioValue: any, hours: any, o: { langs: b
 	if (point) p.attr('data-map-link', 'href', mapsUrl(point)).show('data-map-link');
 }
 
+/** «رقم العيادة»: the call button on the first number, every number as its own link. */
+function writeContact(p: Page, numbers: ContactNumber[]) {
+	if (!numbers.length) return;
+	p.show('data-sec="call"').attr('data-call', 'href', 'tel:' + numbers[0].tel);
+	p.fill('data-phones', numbers.map((n) => `<li><a href="tel:${esc(n.tel)}" dir="ltr">${esc(n.text)}</a><span>${esc(phoneLabel(n.kind))}</span></li>`).join(''));
+}
+
 function embed(p: Page, data: any) {
 	p.swap(/<\/body>/, 'the body end', `<script type="application/json" id="entity-data">${scriptJson(data)}</script></body>`);
 }
@@ -280,6 +291,7 @@ export function doctorPage(shell: string, d: Row, o: Options): string {
 	if (place.title) {
 		p.show('data-sec="place"').text('data-doctor-clinic', place.title).text('data-doctor-address-text', place.sub);
 	}
+	writeContact(p, contactNumbers(d, 'doctor'));
 	writeShared(p, d, d.profile_description, d.opening_hours, { langs: true });
 	embed(p, { doctor: pick(d, DOCTOR_FIELDS) });
 	return p.html;
@@ -324,6 +336,7 @@ export function centerHead(c: Row, team: Row[], o: Options): Head {
 					address: addressLd(c.address, [centerAddress({ ...parsed(c.address), city: '' }), details && details.toLowerCase() !== 'null' ? details : ''].filter(Boolean).join('، ')),
 					geo: geoLd(c.location),
 					hasMap: mapPoint(c.location) ? mapsUrl(mapPoint(c.location)!) : undefined,
+					telephone: contactNumbers(c, 'center')[0]?.tel,
 					openingHoursSpecification: hoursLd(hours),
 					knowsLanguage: stringList(c.languages),
 					knowsAbout: services,
@@ -381,6 +394,7 @@ export function centerPage(shell: string, c: Row, team: Row[], o: Options): stri
 		p.show('data-sec="team"').fill('data-team', team.map((d) => teamTile(d, o)).join(''));
 		if (team.length === 1) p.addClass('data-team', 'solo');
 	}
+	writeContact(p, contactNumbers(c, 'center'));
 	writeShared(p, c, c.description, centerHours(c, team), { langs: true });
 	embed(p, { center: pick(c, CENTER_FIELDS), team: team.map((d) => pick(d, TEAM_FIELDS)) });
 	return p.html;

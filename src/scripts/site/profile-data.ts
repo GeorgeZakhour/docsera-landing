@@ -217,6 +217,48 @@ export function mapPoint(location: any): { lat: number; lng: number } | null {
 
 export const mapsUrl = (p: { lat: number; lng: number }) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
 
+// ----- The clinic's public numbers ------------------------------------------------------------
+export interface ContactNumber { text: string; tel: string; kind: 'mobile' | 'landline' }
+
+const digits = (v: any) => String(v ?? '').replace(/[^0-9]/g, '');
+const group = (n: string) => (n.length === 7 ? `${n.slice(0, 3)} ${n.slice(3)}` : n.length === 6 ? `${n.slice(0, 3)} ${n.slice(3)}` : n);
+
+/** A Syrian number as stored (00963…, +963…, 0…, or bare) → its national digits without the leading 0. */
+function national(raw: string): string {
+	let n = digits(raw);
+	if (n.startsWith('00963')) n = n.slice(5);
+	else if (n.startsWith('963') && n.length > 10) n = n.slice(3);
+	return n.replace(/^0+/, '');
+}
+
+function numberOf(cityCode: any, raw: any): ContactNumber | null {
+	const cc = digits(cityCode).replace(/^0+/, '');
+	const typed = digits(raw);
+	if (!typed) return null;
+	// A local number typed without its city code can only be dialled as it is.
+	if (!cc && !typed.startsWith('0') && typed.length >= 6 && typed.length <= 7) return { text: group(typed), tel: typed, kind: 'landline' };
+	const n = cc ? cc + national(typed) : national(typed);
+	if (n.length < 8 || n.length > 10) return null;
+	if (n.length === 9 && n.startsWith('9')) return { text: `0${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`, tel: '+963' + n, kind: 'mobile' };
+	const text = cc ? `0${cc} ${group(n.slice(cc.length))}` : '0' + n;
+	return { text, tel: '+963' + n, kind: 'landline' };
+}
+
+export const phoneLabel = (kind: ContactNumber['kind']) => (kind === 'mobile' ? 'موبايل' : 'هاتف العيادة');
+
+/**
+ * The numbers a clinic published for patients, mobile first — the same columns and order as
+ * the app's contact card. Never the account's sign-in number (`phone_number`).
+ */
+export function contactNumbers(row: any, entity: 'doctor' | 'center'): ContactNumber[] {
+	const out: ContactNumber[] = [];
+	const add = (n: ContactNumber | null) => { if (n && !out.some((x) => x.tel === n.tel) && out.length < 4) out.push(n); };
+	add(numberOf('', entity === 'doctor' ? row?.contact_mobile : row?.mobile_number));
+	const list = parsed(entity === 'doctor' ? row?.contact_phones : row?.phones);
+	if (Array.isArray(list)) list.forEach((p: any) => { if (p && typeof p === 'object') add(numberOf(p.city_code, p.number)); });
+	return out;
+}
+
 // ----- The words a search result shows --------------------------------------------------------
 // Written once here: the generator puts them in the page's head, and the page's script
 // sets the same title, so a crawler that runs scripts reads what one that does not reads.
@@ -227,6 +269,7 @@ export function doctorHeadText(d: any): { title: string; description: string } {
 	const shown = doctorFullName(d) || 'طبيب', spec = doctorSpecialty(d), place = doctorPlace(d);
 	const what = [spec, place.city].filter(Boolean).join('، ');
 	const has = [
+		contactNumbers(d, 'doctor').length > 0 && 'رقم العيادة',
 		place.address && 'العنوان',
 		hasHours(d.opening_hours) && 'ساعات العمل',
 		serviceTitles(d.offered_services).length > 0 && 'الخدمات المقدمة',
@@ -239,6 +282,7 @@ export function doctorHeadText(d: any): { title: string; description: string } {
 export function centerHeadText(c: any, team: any[]): { title: string; description: string } {
 	const name = centerName(c), label = centerTypeLabel(c), city = clean(parsed(c.address)?.city);
 	const has = [
+		contactNumbers(c, 'center').length > 0 && 'رقم العيادة',
 		centerAddress(c.address) && 'العنوان',
 		hasHours(centerHours(c, team)) && 'ساعات العمل',
 		team.length > 0 && 'الفريق الطبي',

@@ -89,12 +89,14 @@ const CHECK_DOCTOR: Row = {
 	opening_hours: { sat: [{ from: '09:00', to: '14:00' }], sun: [], mon: [{ from: '10:00', to: '24:00' }] },
 	offered_services: { 'خدمة 1': '', 'خدمة 2': '', 'خدمة 3': '', 'خدمة 4': '', 'خدمة 5': '', 'خدمة 6': '', 'خدمة 7': '' },
 	languages: ['ar', 'en'], is_bookable_subscription: true, verification_status: 'verified', require_confirmation: false,
+	contact_mobile: '00963900000000', contact_phones: [{ city_code: '011', number: '0000000' }],
 };
 const CHECK_CENTER: Row = {
 	id: '00000000-0000-4000-8000-0000000000c1', name: 'مركز الفحص', type: 'medical_center', description: 'نبذة عن المركز. '.repeat(30),
 	address: { city: 'دمشق', street: 'شارع الفحص', neighborhood: 'الحي', details: 'جانب المعلم' }, location: { lat: 33.5, lng: 36.3 },
 	opening_hours: { sat: [{ from: '09:00', to: '14:00' }] }, specialties: ['طب الأسنان'], languages: ['ar'],
 	offered_services: ['خدمة 1', 'خدمة 2', 'خدمة 3', 'خدمة 4', 'خدمة 5', 'خدمة 6', 'خدمة 7'], insurance_accepted: ['تأمين'], facilities: ['مرفق'],
+	mobile_number: '00963900000000', phones: [{ city_code: '011', number: '0000000' }],
 };
 
 async function main(): Promise<number> {

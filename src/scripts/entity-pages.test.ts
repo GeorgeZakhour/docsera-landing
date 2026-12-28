@@ -4,14 +4,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { TemplateError, centerPage, doctorHead, doctorPage, profilesSitemap, teamsByCenter } from './entity-pages.ts';
-import { centerHeadText, doctorHeadText } from './site/profile-data.ts';
+import { centerHeadText, contactNumbers, doctorHeadText } from './site/profile-data.ts';
 
 const o = { api: 'https://api.example' };
 const HEAD = '<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><meta name="description" content="generic"><meta property="og:title" content="generic"><meta name="twitter:card" content="summary_large_image"><title>generic</title></head>';
 const SHARED = '<article data-sec="bio" hidden><p class="bio" data-bio></p><button data-bio-more hidden>more</button></article>' +
 	'<article data-sec="hours" hidden><dl data-week></dl></article>' +
 	'<article data-sec="services" hidden><ul class="svc" data-services></ul><button data-svc-more hidden>all</button></article>' +
-	'<article data-sec="langs" hidden><div data-langs></div></article><a data-map-link href="#" hidden>map</a>';
+	'<article data-sec="langs" hidden><div data-langs></div></article><a data-map-link href="#" hidden>map</a>' +
+	'<article data-sec="call" hidden><ul data-phones></ul><a data-call href="#">call</a></article>';
 const STATES = '<div data-state="loading"><p>loading</p></div>';
 const MSGS = '<div data-state="not-found" hidden><h1>none</h1></div><div data-state="invalid" hidden><h1>bad</h1></div>';
 const DOCTOR_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="doctor" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
@@ -59,9 +60,38 @@ test('a doctor page carries his own head, words and row', () => {
 	assert.match(html, /<script type="application\/json" id="entity-data">/);
 });
 
-test('contact details never reach the page', () => {
-	const html = doctorPage(DOCTOR_SHELL, doctor, o);
-	for (const secret of ['00963900000000', 'x@example.com', '0999', 'REF1']) assert.ok(!html.includes(secret), secret);
+test('the clinic\'s public number is on the page; the sign-in phone, the e-mail and the referral code never are', () => {
+	const html = doctorPage(DOCTOR_SHELL, { ...doctor, contact_phones: [{ city_code: '011', number: '4412345' }], contact_email: 'c@example.com' }, o);
+	assert.match(html, /<article data-sec="call">/);
+	assert.match(html, /<a data-call href="tel:\+963900000000">/);
+	assert.match(html, /<li><a href="tel:\+963900000000" dir="ltr">0900 000 000<\/a><span>موبايل<\/span><\/li><li><a href="tel:\+963114412345" dir="ltr">011 441 2345<\/a><span>هاتف العيادة<\/span><\/li>/);
+	assert.match(html, /"telephone":"\+963900000000"/);
+	for (const secret of ['x@example.com', 'c@example.com', '0999', 'REF1', 'phone_number', 'contact_email']) assert.ok(!html.includes(secret), secret);
+	const none = doctorPage(DOCTOR_SHELL, { ...doctor, contact_mobile: '', contact_phones: [] }, o);
+	assert.match(none, /<article data-sec="call" hidden>/);
+	assert.ok(!none.includes('telephone'));
+});
+
+test('a number as it is stored becomes one a phone can dial', () => {
+	const one = (row: any, entity: 'doctor' | 'center' = 'doctor') => contactNumbers(row, entity);
+	const mobile = { text: '0944 123 456', tel: '+963944123456', kind: 'mobile' };
+	assert.deepEqual(one({ contact_mobile: '00963944123456' }), [mobile]);
+	assert.deepEqual(one({ contact_mobile: '0944123456' }), [mobile]);
+	assert.deepEqual(one({ contact_mobile: '+963 944 123 456' }), [mobile]);
+	const land = { text: '011 441 2345', tel: '+963114412345', kind: 'landline' };
+	assert.deepEqual(one({ contact_phones: [{ city_code: '011', number: '4412345' }] }), [land]);
+	assert.equal(one({ contact_phones: [{ city_code: '', number: '0114412345' }] })[0].tel, land.tel);
+	assert.deepEqual(one({ contact_phones: '[{"city_code":"011","number":"4412345"}]' }), [land]);
+	// The same number twice is one; a mobile typed among the landlines is a mobile.
+	assert.deepEqual(one({ contact_mobile: '00963944123456', contact_phones: [{ city_code: '', number: '0944123456' }, { city_code: '011', number: '4412345' }] }), [mobile, land]);
+	// Nothing dialable → nothing.
+	assert.deepEqual(one({ contact_mobile: 'abc', contact_phones: [{ number: '' }, { number: '123' }, null, 'x'] }), []);
+	assert.deepEqual(one({}), []);
+	// The sign-in number is never read.
+	assert.deepEqual(one({ phone_number: '00963944123456' }), []);
+	assert.deepEqual(one({ phone_number: '00963944123456' }, 'center'), []);
+	assert.deepEqual(one({ mobile_number: '0944123456', phones: [{ city_code: '011', number: '4412345' }] }, 'center'), [mobile, land]);
+	assert.equal(one({ contact_phones: Array.from({ length: 9 }, (_, i) => ({ city_code: '011', number: '441234' + i })) }).length, 4);
 });
 
 test('a row cannot break out of the page', () => {
@@ -88,7 +118,7 @@ test('schema.org: a dentist with his hours, a physician otherwise; midnight is 2
 });
 
 test('the description lists only what the profile has, and never promises a booking it cannot take', () => {
-	assert.equal(doctorHeadText(doctor).description, 'ملف د. سامي النجار على DocSera — طب الأسنان في دمشق: العنوان، ساعات العمل، الخدمات المقدمة، وحجز المواعيد.');
+	assert.equal(doctorHeadText(doctor).description, 'ملف د. سامي النجار على DocSera — طب الأسنان في دمشق: رقم العيادة، العنوان، ساعات العمل، الخدمات المقدمة، وحجز المواعيد.');
 	const bare = doctorHeadText({ public_token: 'T', first_name: 'سامي', is_bookable_subscription: false });
 	assert.equal(bare.title, 'سامي | DocSera');
 	assert.equal(bare.description, 'ملف سامي على DocSera.');

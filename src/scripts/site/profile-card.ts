@@ -15,7 +15,8 @@ export function showChip(name: string, on: boolean) {
 
 // The reading of a row (names, address, hours, services…) lives in profile-data.ts, which
 // the profile-page generator shares; this file only draws it.
-import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, hasHours, languageNames, mapPoint, mapsUrl, parsed, ranges, serviceTitles, weekLines } from './profile-data.ts';
+import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, contactNumbers, hasHours, languageNames, mapPoint, mapsUrl, parsed, phoneLabel, ranges, serviceTitles, weekLines } from './profile-data.ts';
+import { fireReach } from '../reach.ts';
 
 export { hasHours, isPhysician, parsed, placeholderFor, stringList } from './profile-data.ts';
 
@@ -96,6 +97,41 @@ export function setMapLink(location: any) {
 	const point = mapPoint(location), map = byData('map-link') as HTMLAnchorElement;
 	map.hidden = !point;
 	if (point) map.href = mapsUrl(point);
+}
+
+/** «رقم العيادة»: the numbers the clinic published, and the call button on the first. */
+export function renderContact(row: any, entity: 'doctor' | 'center') {
+	const numbers = contactNumbers(row, entity);
+	showSec('call', numbers.length > 0);
+	if (!numbers.length) return;
+	(byData('call') as HTMLAnchorElement).href = 'tel:' + numbers[0].tel;
+	byData('phones').replaceChildren(...numbers.map((n) => {
+		const li = document.createElement('li'), a = document.createElement('a'), label = document.createElement('span');
+		a.href = 'tel:' + n.tel;
+		a.dir = 'ltr';
+		a.textContent = n.text;
+		label.textContent = phoneLabel(n.kind);
+		li.append(a, label);
+		return li;
+	}));
+}
+
+// ----- Reach: the view, and the taps on «اتصل» and the map -----------------------------------
+let tracked: { entity: 'doctor' | 'center'; id: unknown } | null = null;
+/**
+ * Counts this profile as seen (once per browser session) and, from then on, every tap on a
+ * number or on the map link. Safe to call again when the profile is redrawn.
+ */
+export function trackEntity(entity: 'doctor' | 'center', id: unknown) {
+	fireReach(entity, id, 'profile_viewed', true);
+	const first = !tracked;
+	tracked = { entity, id };
+	if (!first) return;
+	document.addEventListener('click', (e) => {
+		const hit = (e.target as Element | null)?.closest?.('[data-call], [data-phones] a, [data-map-link]');
+		if (!hit || !tracked) return;
+		fireReach(tracked.entity, tracked.id, hit.matches('[data-map-link]') ? 'directions_opened' : 'phone_clicked');
+	});
 }
 
 // ----- What the generator wrote into the page (scripts/entity-pages.ts) ----------------------

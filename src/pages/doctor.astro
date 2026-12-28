@@ -33,6 +33,7 @@ const I = {
 	user: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.7-4 3.4-6 7-6s6.3 2 7 6"/>',
 	globe: '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.900 12 3.500z"/>',
 	go: '<path d="m4 11 16-7-7 16-2.2-6.800z"/>',
+	phone: '<path d="M6.500 4h3l1.600 4.200-2 1.400a11 11 0 0 0 5.300 5.300l1.400-2 4.200 1.600v3a2.500 2.500 0 0 1-2.700 2.500A14.300 14.300 0 0 1 4 6.700 2.500 2.500 0 0 1 6.500 4z"/>',
 	cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
 };
 ---
@@ -135,6 +136,13 @@ const I = {
 							<a class="go" data-map-link href="#" target="_blank" rel="noopener" hidden><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.go} />خرائط</a>
 						</div>
 					</article>
+					<article class="sc" data-sec="call" hidden>
+						<header><i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.phone} /></i><h2>رقم العيادة</h2></header>
+						<div class="call">
+							<ul class="phones" data-phones></ul>
+							<a class="go" data-call href="#"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.phone} />اتصل</a>
+						</div>
+					</article>
 					<article class="sc" data-sec="langs" hidden>
 						<header><i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.globe} /></i><h2>اللغات المتحدث بها</h2></header>
 						<div class="langs" data-langs></div>
@@ -176,7 +184,7 @@ const I = {
 <script>
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
-	import { byData, embeddedEntity, markNotIndexable, placeholderFor, renderBio, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
+	import { byData, embeddedEntity, markNotIndexable, placeholderFor, renderBio, renderContact, trackEntity, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
 	import { doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, doctorTags, nameFontSize } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional doctor at /doctor/?preview=1. The flag exists only in
@@ -316,12 +324,14 @@ const I = {
 
 		renderBio(d.profile_description);
 		renderPlace(d);
+		renderContact(d, 'doctor');
 		renderHours(d.opening_hours);
 		renderServices(d.offered_services);
 		renderLanguages(d.languages);
 		renderImage(d, fullName);
 		setCardState('ready');
 		revealCards();
+		if (!demo) trackEntity('doctor', d.id);
 	}
 
 	// A doctor who cannot be booked right now is still opened, never promised a booking.
@@ -507,7 +517,7 @@ const I = {
 	.bio { margin: 0; font-size: 1.04rem; line-height: 1.85; color: #33484A; white-space: pre-line; }
 	.bio.short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
 	.more { display: inline-block; margin-top: 8px; padding: 0; font: 800 .96rem Cairo, sans-serif; color: var(--deep); cursor: pointer; background: none; border: 0; }
-	.more:focus-visible, .week summary:focus-visible, .go:focus-visible { outline: 2px solid var(--deep); outline-offset: 3px; border-radius: 4px; }
+	.more:focus-visible, .week summary:focus-visible, .go:focus-visible, .phones :global(a:focus-visible) { outline: 2px solid var(--deep); outline-offset: 3px; border-radius: 4px; }
 	.now { flex: none; padding: 3px 11px; font-size: .84rem; font-weight: 800; color: var(--sub); background: #F1F5F5; border-radius: 999px; }
 	.now:global(.on) { color: var(--ok); background: var(--okbg); }
 	.today { display: flex; justify-content: space-between; gap: 14px; margin: 0; padding: 11px 14px; font-size: 1rem; line-height: 1.6; background: #F2FAF9; border-radius: 13px; }
@@ -533,6 +543,11 @@ const I = {
 	.place span { font-size: .96rem; line-height: 1.6; color: var(--sub); }
 	.go { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 8px 15px; font-size: .94rem; font-weight: 800; color: #fff; text-decoration: none; background: linear-gradient(150deg, #008485, #007172); border-radius: 12px; }
 	.go svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; }
+	.call { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+	.phones { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; min-width: 0; }
+	.phones :global(li) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+	.phones :global(a) { font-size: 1.12rem; font-weight: 800; letter-spacing: .01em; color: var(--deep); text-decoration: none; unicode-bidi: isolate; }
+	.phones :global(span) { font-size: .88rem; color: var(--sub); }
 	.langs { display: flex; flex-wrap: wrap; gap: 7px; }
 	.langs :global(span) { padding: 5px 14px; font-size: .96rem; font-weight: 700; color: var(--deep); background: var(--tint); border-radius: 11px; }
 
