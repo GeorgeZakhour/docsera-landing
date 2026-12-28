@@ -8,6 +8,7 @@
 // The anon Supabase credentials live in config/supabase-public.ts (a module Node can
 // load too — the profile-page generator reads them there).
 import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../config/supabase-public.ts';
+import { eventFor, isRobot, referrerClass, viewSource } from './site/visit.ts';
 
 export { SUPABASE_ANON_KEY };
 export const SUPABASE_URL: string =
@@ -49,6 +50,8 @@ export function fireBeacon(
 	// Same for a built preview served from a laptop or a test host: only the
 	// live domain reports (a 2026-11-22 local preview sent one event before this).
 	if (!/(^|\.)docsera\.app$/.test(window.location.hostname)) return;
+	// A crawler that runs scripts, a link preview or a monitor is not a visitor.
+	if (isRobot(navigator.userAgent, (navigator as any).webdriver === true)) return;
 	if (dedupeKey) {
 		try {
 			if (sessionStorage.getItem(dedupeKey)) return;
@@ -92,4 +95,24 @@ export function trackStoreTaps(root: ParentNode, surface: string): void {
 			});
 		});
 	});
+}
+
+/** What every reach event of a profile page carries: the source, the referrer's class, the surface. */
+export function visitProps(): Record<string, string> {
+	return {
+		source: viewSource(window.location.search),
+		ref: referrerClass(document.referrer, 'docsera.app'),
+		surface: 'landing',
+	};
+}
+
+/**
+ * One reach event of a doctor or a centre, under the app's own event names and id key, so
+ * every figure that counts the app's events counts the site's. `once` limits it to one per
+ * browser session (a view); a tap counts every time.
+ */
+export function fireReach(entity: 'doctor' | 'center', id: unknown, what: 'profile_viewed' | 'phone_clicked' | 'directions_opened', once = false): void {
+	const ev = eventFor(entity + '_' + what, entity === 'doctor' ? 'doctor_id' : 'center_id', id, visitProps());
+	if (!ev) return;
+	fireBeacon(ev.name, 'reach', once ? 'ds_' + what + '_' + entity + '_' + id : null, ev.properties);
 }
