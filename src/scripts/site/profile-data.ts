@@ -41,11 +41,14 @@ export function doctorFullName(d: any): string {
 	return [d.title, d.first_name, d.middle_name, d.last_name].map(clean).filter(Boolean).join(' ');
 }
 
-// The name in Latin letters (`doctors.name_latin`): 2–80 of A–Z, space, «.», «'», «-», with at
-// least one letter. The server holds the same rule; the site shows a stored value only when it
+// The name in Latin letters (`doctors.name_latin`): 2–80 of Latin letters — A–Z and the accented
+// letters of European languages («é», «ç», «ö», «ğ»: U+00C0–U+017E without «×» and «÷») — space,
+// «.», «'», «-», with at least one letter. No other script, no digit, no symbol. The server holds the same rule; the site shows a stored value only when it
 // passes it here too. A server without the column sends no key: that is «no Latin name».
-export const cleanLatinName = (typed: unknown): string | null => (typeof typed === 'string' ? typed.replace(/\s+/g, ' ').trim() : '') || null;
-export const isValidLatinName = (c: string | null): boolean => c === null || (c.length >= 2 && c.length <= 80 && /^[A-Za-z .'-]+$/.test(c) && /[A-Za-z]/.test(c));
+const LATIN_LETTER = 'A-Za-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u017E';
+const LATIN_NAME_RE = new RegExp(`^[${LATIN_LETTER} .'-]+$`), LATIN_LETTER_RE = new RegExp(`[${LATIN_LETTER}]`);
+export const cleanLatinName = (typed: unknown): string | null => (typeof typed === 'string' ? typed.normalize('NFC').replace(/\s+/g, ' ').trim() : '') || null;
+export const isValidLatinName = (c: string | null): boolean => c === null || (c.length >= 2 && c.length <= 80 && LATIN_NAME_RE.test(c) && LATIN_LETTER_RE.test(c));
 
 /** The doctor's Latin name as it may be shown, or ''. */
 export function doctorLatinName(d: any): string {

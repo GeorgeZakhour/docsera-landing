@@ -327,17 +327,22 @@ test('a page of questions needs real answers from more than one doctor, each und
 
 // ----- The name in Latin letters --------------------------------------------------------------
 test('the Latin name rule: what is cleaned, what passes, what is refused', () => {
-	for (const ok of ['Sami Al-Najjar', "Dr. Sami O'Brien-Haddad Jr.", 'ab', 'a'.repeat(80)]) {
+	for (const ok of ['Sami Al-Najjar', "Dr. Sami O'Brien-Haddad Jr.", 'ab', 'a'.repeat(80), 'José Müller', 'Çağla Öztürk', "Zoë D'Arcy-Lefèvre",
+		'İnan Şahin', 'Œuvre Ærø', 'é'.repeat(80), 'Àß', 'ÿž']) {
 		assert.equal(cleanLatinName(ok), ok);
 		assert.ok(isValidLatinName(cleanLatinName(ok)), ok);
 	}
 	assert.equal(cleanLatinName('  Sami   Najjar '), 'Sami Najjar');
+	// An accent typed as a separate mark (e + U+0301) is the one letter «é».
+	assert.equal(cleanLatinName('Jose\u0301'), 'José');
+	assert.equal(doctorLatinName({ name_latin: 'Jose\u0301 Lefe\u0300vre' }), 'José Lefèvre');
 	for (const none of [null, undefined, '', '    ']) {
 		assert.equal(cleanLatinName(none), null);
 		assert.ok(isValidLatinName(cleanLatinName(none)));
 	}
-	for (const bad of ['S', ".-'", '- -', 'سامي', 'Sami النجار', 'Sami3', 'Sami_Najjar', 'Sami/Najjar', '<b>Sami</b>', 'Sami@x', 'José',
-		'İnan', 'Ｓａｍｉ', 'S\u0430mi', 'Sami’s', 'Sami – N', 'a'.repeat(81)]) {
+	for (const bad of ['S', 'é', ".-'", '- -', 'سامي', 'Sami النجار', 'Sami3', 'Sami_Najjar', 'Sami/Najjar', '<b>Sami</b>', 'Sami@x',
+		'Ｓａｍｉ', 'S\u0430mi', 'Σami', 'Sami’s', 'Sami – N', 'Sami × N', 'Sami ÷ N', 'Samiſ', 'Sami\u0301\u0301\u0327x\u0338', 'Sami ǅ', 'a'.repeat(81),
+		'é'.repeat(81)]) {
 		assert.ok(!isValidLatinName(cleanLatinName(bad)), bad);
 		assert.equal(doctorLatinName({ name_latin: bad }), '', bad);
 	}
