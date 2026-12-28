@@ -280,13 +280,10 @@ const I = {
 			return;
 		}
 
-		const select = [
-			'id', 'name', 'type', 'description', 'address', 'location', 'center_image', 'logo_url',
-			'opening_hours', 'specialties', 'offered_services', 'languages', 'insurance_accepted', 'facilities',
-		].join(',');
-
+		// select=*: whole rows. A list by name of columns once left the clinic's numbers
+		// out, so the refresh took «رقم العيادة» off the page.
 		const url = SUPABASE_URL + '/rest/v1/public_centers' +
-			'?select=' + encodeURIComponent(select) +
+			'?select=*' +
 			'&id=eq.' + encodeURIComponent(id) +
 			'&limit=1';
 
