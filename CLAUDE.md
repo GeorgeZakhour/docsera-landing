@@ -155,6 +155,12 @@ could be indexed. `/pro` and `/pro/day` declared the home page too.
   doctors; «دكتورة …» and «… يوم الجمعة» only when they narrow the city's list; a country page only
   when it lists more than any one city's page. Never loosen one of these to «get more pages».
 - A card opened from a listing reports `search_result_clicked` (the app's name) with the doctor's id.
+- **IndexNow** (`src/scripts/site/announce.ts`, `public/<key>.txt`): the container's ten-minute
+  loop runs the generator with `--announce`, which tells Bing, Yandex and the engines that share
+  their list the address of every page that is new or changed in that run. Never on the first run
+  of a container, never from a build or a test. The key is public by design; the file in `public/`
+  and the constant change together (a test and `verify.yml` hold them equal). Google does not take
+  part: it reads the sitemaps.
 
 ## Pro request form (`/pro/join`)
 

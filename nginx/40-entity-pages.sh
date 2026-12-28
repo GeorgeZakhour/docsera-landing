@@ -12,7 +12,7 @@ ROOT=/usr/share/nginx/html
 EVERY="${ENTITY_PAGES_EVERY:-600}"
 
 generate() {
-	timeout "$1" node /opt/entity-pages.mjs --shell-root "$ROOT" --out "$ROOT/_gen"
+	timeout "$1" node /opt/entity-pages.mjs --shell-root "$ROOT" --out "$ROOT/_gen" $2
 }
 
 generate 20 || echo "entity-pages: first run did not finish; serving the pages already on disk"
@@ -20,7 +20,9 @@ generate 20 || echo "entity-pages: first run did not finish; serving the pages a
 (
 	while :; do
 		sleep "$EVERY"
-		generate 120 || true
+		# --announce: a page that is new or changed since the last run is told to Bing and Yandex
+		# (IndexNow). Never on the first run: a fresh container has nothing new to say.
+		generate 120 --announce || true
 	done
 ) &
 

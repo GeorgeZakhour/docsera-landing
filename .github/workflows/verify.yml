@@ -82,4 +82,8 @@ jobs:
           test "$(code "${path}x-none/")" = 404
           test "$(code /doctors/)" = 200
           test "$(code /_gen/doctors/index.html)" = 404
+          # the IndexNow key the generator announces with is the one the site serves
+          K=$(ls public | grep -E '^[0-9a-f]{32}\.txt$')
+          test "$(curl -fsS "$B/$K")" = "${K%.txt}"
+          grep -q "${K%.txt}" src/scripts/site/announce.ts
           echo "image serves the site, the profile pages and the listing pages"
