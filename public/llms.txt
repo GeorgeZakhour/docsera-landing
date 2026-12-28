@@ -11,7 +11,8 @@ Key facts:
 - The medical record belongs to the patient. Booking an appointment does not open the patient's file to the doctor: the patient gives the doctor a one-time code, and can withdraw that access at any time.
 - Medical data is stored on DocSera's servers inside Syria, and is encrypted.
 - DocSera does not give medical advice or opinions. Medical decisions stay with the doctor.
-- Every public doctor and medical centre on DocSera has a profile page (address, working hours, services, booking) at https://docsera.app/doctor/<id> or https://docsera.app/center/<id>. The current list is in https://docsera.app/sitemap-profiles.xml.
+- Every public doctor and medical centre on DocSera has a profile page (address, the clinic's phone number, working hours, services, the prices and answers the clinic chose to publish, booking) at https://docsera.app/doctor/<id> or https://docsera.app/center/<id>. The current list is in https://docsera.app/sitemap-profiles.xml.
+- To find a doctor in Syria by specialty, city and neighbourhood (for example a dentist in a given district of Damascus), start at https://docsera.app/doctors/ ; clinics by the service they offer are at https://docsera.app/doctors/خدمات/ . A page exists only where a doctor on DocSera really practises; the lists are not rankings.
 - DocSera Pro is the app for doctors, specialists and medical centres: appointments and waiting room, patient files, medical reports and prescriptions, a dental chart, billing, and a team with roles.
 
 ## The patient app
@@ -25,7 +26,8 @@ Key facts:
 
 - [DocSera Pro](https://docsera.app/pro/): the practice-management app
 - [Join DocSera Pro](https://docsera.app/pro/join/): the request form for doctors, specialists and centre owners
-- [Public profiles](https://docsera.app/sitemap-profiles.xml): every doctor and centre with a public page
+- [Find a doctor](https://docsera.app/doctors/): doctors and clinics by specialty, city and neighbourhood, in Arabic
+- [Public profiles](https://docsera.app/sitemap-profiles.xml): every doctor and centre with a public page, and every list page
 
 ## About
 
