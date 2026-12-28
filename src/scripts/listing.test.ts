@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { listings, listingsOf, searchNoun, segment } from './site/listing-data.ts';
+import { servicesOf } from './site/service-catalog.ts';
 
 const doc = (token: string, o: Record<string, any> = {}) => ({
 	id: token, public_token: token, title: 'د.', first_name: 'اسم', last_name: token, gender: 'ذكر',
@@ -48,7 +49,7 @@ test('exactly the pages the doctors support', () => {
 		'/doctors/تقويم-الاسنان/',
 		'/doctors/تقويم-الاسنان/ريف-دمشق/',
 		'/doctors/تقويم-الاسنان/ريف-دمشق/جرمانا/',
-		'/doctors/تقويم-الاسنان/ريف-دمشق/دكتورة/',
+		// no «دكتورة» page here: the city's only orthodontist is a woman, and that page would be the city's page twice
 		'/doctors/طب-الاسنان/',
 		'/doctors/طب-الاسنان/دمشق/',
 		'/doctors/طب-الاسنان/دمشق/الجمعة/',
@@ -126,4 +127,44 @@ test('the way up from a profile: his city page, then his neighbourhood page', ()
 	assert.deepEqual(listingsOf(DOCTORS[3], all).map((l) => l.path), ['/doctors/طب-الاسنان/دمشق/', '/doctors/طب-الاسنان/دمشق/القصور/']);
 	assert.deepEqual(listingsOf(DOCTORS[7], all).map((l) => l.path), ['/doctors/طب-الاسنان/ريف-دمشق/']);
 	assert.deepEqual(listingsOf({}, all), []);
+});
+
+test('a clinic\'s own wording is read as the service people search for, and only its own', () => {
+	const names = (d: Record<string, any>) => servicesOf(d).map((o) => o.kind.name);
+	const dentist = doc('S1', { offered_services: { 'تقويم الاسنان': '', 'طب اسنان الاطفال': '', 'علاج جذور تحت المجهر': '', 'زراعة وتجميل الاسنان': '', 'معالجة اللثة وجراحتها': '', 'استشارات ومعاينات جلدية': '', 'فيلر - بوتوكس - عناية بالبشرة': '' } });
+	assert.deepEqual(names(dentist), ['زراعة الأسنان', 'تقويم الأسنان', 'تجميل الأسنان', 'علاج العصب', 'علاج اللثة', 'أسنان الأطفال', 'فيلر', 'بوتوكس', 'العناية بالبشرة']);
+	assert.deepEqual(names(doc('S2', { offered_services: { 'قسم البشرة': '', 'قسم الليزر': '', 'قسم الاسنان': '' } })), ['ليزر', 'العناية بالبشرة']);
+	// A dental service is never read into another specialty's words…
+	const other = { specialty: 'معالجة فيزيائية', specialty_key: 'physiotherapy' };
+	assert.deepEqual(names(doc('S3', { ...other, offered_services: { 'تقويم العمود الفقري': '', 'زراعة قرنية': '', 'علاج الأطفال': '' } })), []);
+	// …unless the words themselves say teeth; and hair is not teeth.
+	assert.deepEqual(names(doc('S4', { ...other, offered_services: { 'تبييض الأسنان': '', 'زراعة الشعر': '' } })), ['تبييض الأسنان', 'زراعة الشعر']);
+	assert.deepEqual(names(doc('S5', { offered_services: { 'زراعة الشعر': '' } })), ['زراعة الشعر']);
+	// A price names a service too.
+	const priced = servicesOf(doc('S6', { pricing: [{ service: 'تبييض بالليزر', amount: '200000', currency: 'SYP' }] }));
+	assert.deepEqual(priced.map((o) => [o.kind.name, o.prices[0].text]), [['تبييض الأسنان', '200,000 ل.س'], ['ليزر', '200,000 ل.س']]);
+	assert.deepEqual(names(doc('S7')), []);
+});
+
+test('services and questions never take a specialty\'s or a city\'s address, and a service in two cities gets the country page', () => {
+	const pages = listings([
+		doc('T1', { offered_services: { 'فيلر': '' } }),
+		doc('T2', { offered_services: { 'فيلر': '' }, address: { city: 'حلب', neighborhood: 'الفرقان' } }),
+		doc('T5', { offered_services: { 'فيلر وبوتوكس': '' } }),
+		doc('T3', { specialty: 'خدمات' }),
+		doc('T4', { address: { city: 'أسئلة' } }),
+	]);
+	assert.deepEqual(pages.filter((l) => l.kind.startsWith('service')).map((l) => [l.kind, l.path]), [
+		['services', '/doctors/خدمات/'],
+		['service', '/doctors/خدمات/فيلر/'],
+		['service-city', '/doctors/خدمات/فيلر/دمشق/'],
+	]);
+	// One clinic is not a list: «بوتوكس» (T5 alone) and «فيلر» in Aleppo (T2 alone) have no page.
+	assert.ok(!pages.some((l) => l.path.includes('بوتوكس') || l.path.includes('/فيلر/حلب/')));
+	assert.ok(!pages.some((l) => l.kind === 'specialty' && l.path === '/doctors/خدمات/'));
+	assert.ok(!pages.some((l) => l.path.endsWith('/اسئلة/')));
+	assert.equal(new Set(pages.map((l) => l.path)).size, pages.length);
+	// The city's page of doctors leads to the services its doctors named.
+	const city = pages.find((l) => l.path === '/doctors/طب-الاسنان/دمشق/')!;
+	assert.ok(city.siblings.some((g) => g.heading === 'خدمات في دمشق' && g.links[0].path === '/doctors/خدمات/فيلر/دمشق/'));
 });

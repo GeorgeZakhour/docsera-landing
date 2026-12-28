@@ -259,6 +259,50 @@ export function contactNumbers(row: any, entity: 'doctor' | 'center'): ContactNu
 	return out;
 }
 
+const DENTAL_KEY = /dent|orthodon|endodon|periodon|prosthodon|pedodon|maxillofac|^oral/i;
+/** A dentist of any kind: by the app's specialty key, or by the specialty's own words. */
+export const isDental = (d: any): boolean => DENTAL_KEY.test(String(d?.specialty_key || '')) || /أسنان|اسنان/.test(doctorSpecialty(d));
+
+// ----- Prices and questions -------------------------------------------------------------------
+const plain = (v: unknown) => {
+	const t = (typeof v === 'string' ? v : v == null ? '' : String(v)).replace(/\s+/g, ' ').trim();
+	return t.toLowerCase() === 'null' ? '' : t;
+};
+const list = (v: any): any => {
+	if (typeof v !== 'string') return v;
+	try { return JSON.parse(v); } catch { return null; }
+};
+
+export interface PriceItem { service: string; text: string; currency: string; value?: number }
+const CURRENCY: Record<string, string> = { SYP: 'ل.س', USD: 'دولار' };
+/**
+ * `doctors.pricing` — `[{service, amount, currency}]` — as the app's «أسعار الخدمات» shows
+ * it. Only a row with both a service and an amount is a price. `value` is set when the
+ * amount is a plain number; `text` is what a person reads («150,000 ل.س»).
+ */
+export function priceItems(v: any): PriceItem[] {
+	const d = list(v);
+	if (!Array.isArray(d)) return [];
+	return d.filter((x) => x && typeof x === 'object').map((x) => {
+		const service = plain(x.service).slice(0, 120), amount = plain(x.amount).slice(0, 40);
+		const currency = plain(x.currency).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+		const digits = amount.replace(/[٠-٩]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[,٬\s]/g, '');
+		const value = /^\d{1,12}(\.\d{1,2})?$/.test(digits) ? Number(digits) : undefined;
+		const shown = value !== undefined ? value.toLocaleString('en-US') : amount;
+		return { service, currency, value, text: amount ? [shown, CURRENCY[currency] || currency].filter(Boolean).join(' ') : '' };
+	}).filter((i) => i.service && i.text).slice(0, 30);
+}
+
+export interface FaqItem { q: string; a: string }
+/** `doctors.faqs` — `{question: answer}` — the questions that have an answer. */
+export function faqItems(v: any): FaqItem[] {
+	const d = list(v);
+	const pairs: [unknown, unknown][] = Array.isArray(d)
+		? d.filter((x) => x && typeof x === 'object').map((x) => [x.question ?? x.q, x.answer ?? x.a])
+		: d && typeof d === 'object' ? Object.entries(d) : [];
+	return pairs.map(([q, a]) => ({ q: plain(q).slice(0, 200), a: plain(a).slice(0, 1500) })).filter((i) => i.q && i.a).slice(0, 20);
+}
+
 // ----- The words a search result shows --------------------------------------------------------
 // Written once here: the generator puts them in the page's head, and the page's script
 // sets the same title, so a crawler that runs scripts reads what one that does not reads.
@@ -273,6 +317,7 @@ export function doctorHeadText(d: any): { title: string; description: string } {
 		place.address && 'العنوان',
 		hasHours(d.opening_hours) && 'ساعات العمل',
 		serviceTitles(d.offered_services).length > 0 && 'الخدمات المقدمة',
+		priceItems(d.pricing).length > 0 && 'أسعار الخدمات',
 		d.is_bookable_subscription === true && 'حجز المواعيد',
 	].filter(Boolean) as string[];
 	const lead = `ملف ${shown} على DocSera` + (spec ? ` — ${spec}` : '') + (place.city ? ` في ${place.city}` : '');

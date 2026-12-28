@@ -15,7 +15,7 @@ export function showChip(name: string, on: boolean) {
 
 // The reading of a row (names, address, hours, services…) lives in profile-data.ts, which
 // the profile-page generator shares; this file only draws it.
-import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, contactNumbers, hasHours, languageNames, mapPoint, mapsUrl, parsed, phoneLabel, ranges, serviceTitles, weekLines } from './profile-data.ts';
+import { BIO_CLAMP, SERVICES_SHOWN, bioText, clock, contactNumbers, faqItems, hasHours, priceItems, languageNames, mapPoint, mapsUrl, parsed, phoneLabel, ranges, serviceTitles, weekLines } from './profile-data.ts';
 import { fireReach } from '../reach.ts';
 import { sameSocialLinks, socialTiles, type SocialLogos, type SocialNetwork } from './social-links.ts';
 
@@ -86,6 +86,32 @@ export function renderServices(v: any) {
 	ul.classList.toggle('short', many);
 	more.hidden = !many;
 	more.onclick = () => { ul.classList.remove('short'); more.hidden = true; };
+}
+
+/** «أسعار الخدمات»: the clinic's own list, as the app shows it. */
+export function renderPrices(v: any) {
+	const items = priceItems(v);
+	showSec('prices', items.length > 0);
+	byData('prices').replaceChildren(...items.map((i) => {
+		const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+		dt.textContent = i.service;
+		dd.textContent = i.text;
+		row.append(dt, dd);
+		return row;
+	}));
+}
+
+/** «أسئلة شائعة»: every answer is in the page; a question opens its own. */
+export function renderFaqs(v: any) {
+	const items = faqItems(v);
+	showSec('faqs', items.length > 0);
+	byData('faqs').replaceChildren(...items.map((f) => {
+		const d = document.createElement('details'), q = document.createElement('summary'), a = document.createElement('p');
+		q.textContent = f.q;
+		a.textContent = f.a;
+		d.append(q, a);
+		return d;
+	}));
 }
 
 export function renderLanguages(v: any) {

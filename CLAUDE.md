@@ -149,6 +149,29 @@ could be indexed. `/pro` and `/pro/day` declared the home page too.
   public doctor really has; no page counts doctors or says «أفضل»; an address segment is
   letters, digits and `-` only; a doctor's own page links to no listing (the way up is in his
   breadcrumb data only — his page stays his). nginx answers 404 for an address with no page.
+- **Prices and questions on a profile** (`priceItems`, `faqItems` in `profile-data.ts`): «أسعار
+  الخدمات» from `pricing` and «أسئلة شائعة» from `faqs`, word for word as the clinic wrote them, in
+  the page and in its schema.org data (`makesOffer` only for a plain number in a named currency;
+  the questions as `hasPart` of the `ProfilePage`).
+- **Service pages** (`/doctors/خدمات/<service>/<city>/`, the service's country page, the hub
+  `/doctors/خدمات/`): `src/scripts/site/service-catalog.ts` reads a clinic's own wording — its
+  services and its price lines — as one of the services people search for by name. A wording that
+  matches nothing there gets no page: add a line to the catalogue, with a test. A dental service is
+  read only from a dentist's words or from words that say teeth.
+- **Questions pages** (`/doctors/<specialty>/اسئلة/`): the answers doctors wrote in their profiles,
+  each under its author's name, with the line that an answer is its author's view. DocSera writes
+  no answer of its own.
+- **When a page is NOT made** (tested; these keep the set from becoming doorway pages): a service
+  page needs two clinics; a questions page needs three real answers (40 characters) from two
+  doctors; «دكتورة …» and «… يوم الجمعة» only when they narrow the city's list; a country page only
+  when it lists more than any one city's page. Never loosen one of these to «get more pages».
+- A card opened from a listing reports `search_result_clicked` (the app's name) with the doctor's id.
+- **IndexNow** (`src/scripts/site/announce.ts`, `public/<key>.txt`): the container's ten-minute
+  loop runs the generator with `--announce`, which tells Bing, Yandex and the engines that share
+  their list the address of every page that is new or changed in that run. Never on the first run
+  of a container, never from a build or a test. The key is public by design; the file in `public/`
+  and the constant change together (a test and `verify.yml` hold them equal). Google does not take
+  part: it reads the sitemaps.
 
 ## Pro request form (`/pro/join`)
 

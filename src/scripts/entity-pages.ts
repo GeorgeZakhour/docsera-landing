@@ -19,7 +19,7 @@ import {
 	BIO_CLAMP, CENTER_PLACEHOLDER, SERVICES_SHOWN, bioText, centerAddress, centerHours, centerImageUrl, centerName,
 	centerHeadText, centerNameFontSize, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
 	isPhysician, languageNames, mapPoint, mapsUrl, nameFontSize, parsed, placeholderFor, serviceTitles, stringList,
-	contactNumbers, doctorTags, phoneLabel, weekLines, type ContactNumber,
+	contactNumbers, doctorTags, faqItems, isDental, phoneLabel, priceItems, weekLines, type ContactNumber, type FaqItem, type PriceItem,
 } from './site/profile-data.ts';
 import { listings, listingsOf, type Listing } from './site/listing-data.ts';
 import { parseSocialLinks, socialLogosIn, socialTiles } from './site/social-links.ts';
@@ -40,13 +40,13 @@ export interface Options { api: string; listings?: Listing[] }
 const DOCTOR_FIELDS = [
 	'id', 'public_token', 'title', 'first_name', 'middle_name', 'last_name', 'gender', 'placeholder_style',
 	'specialty', 'specialties', 'specialty_key', 'clinic', 'address', 'location', 'doctor_image',
-	'profile_description', 'opening_hours', 'offered_services', 'languages',
+	'profile_description', 'opening_hours', 'offered_services', 'pricing', 'faqs', 'languages',
 	'is_bookable_subscription', 'verification_status', 'require_confirmation', 'messages_enabled', 'is_messageable_subscription',
 	// The numbers the clinic published for patients — never `phone_number`, the sign-in number.
 	'contact_mobile', 'contact_phones',
 	'social_links',
 ];
-const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'languages', 'location', 'contact_mobile', 'contact_phones', 'social_links'].includes(k));
+const TEAM_FIELDS = [...DOCTOR_FIELDS, 'center_kind', 'center_opening_hours'].filter((k) => !['profile_description', 'offered_services', 'pricing', 'faqs', 'languages', 'location', 'contact_mobile', 'contact_phones', 'social_links'].includes(k));
 const CENTER_FIELDS = [
 	'id', 'name', 'type', 'description', 'address', 'location', 'center_image', 'logo_url',
 	'opening_hours', 'specialties', 'offered_services', 'languages', 'insurance_accepted', 'facilities',
@@ -177,8 +177,6 @@ const geoLd = (location: any) => {
 	const p = mapPoint(location);
 	return p ? { '@type': 'GeoCoordinates', latitude: p.lat, longitude: p.lng } : undefined;
 };
-const DENTAL_KEY = /dent|ortho|endo|perio|prostho|pedodont|maxillofac|oral/i;
-const isDental = (d: Row) => DENTAL_KEY.test(String(d.specialty_key || '')) || /أسنان|اسنان/.test(doctorSpecialty(d));
 export const listingUrl = (path: string) => SITE + encodeURI(path);
 /** DocSera › [the listing pages above] › this page. */
 const breadcrumb = (name: string, url: string, above: { name: string; path: string }[] = []) => ({
@@ -204,6 +202,7 @@ export function doctorHead(d: Row, o: Options): Head {
 	const url = doctorUrl(d.public_token), photo = doctorPhotoUrl(o.api, d);
 	const { title, description } = doctorHeadText(d);
 	const bio = oneLine(bioText(d.profile_description));
+	const prices = priceItems(d.pricing), faqs = faqItems(d.faqs);
 	return {
 		title,
 		description,
@@ -228,10 +227,16 @@ export function doctorHead(d: Row, o: Options): Head {
 					openingHoursSpecification: hoursLd(d.opening_hours),
 					knowsLanguage: stringList(d.languages),
 					knowsAbout: services,
+					// A price is stated only as a plain number in a currency the clinic named.
+					makesOffer: prices.filter((i) => i.value !== undefined && /^[A-Z]{3}$/.test(i.currency)).map((i) => ({ '@type': 'Offer', name: i.service, price: i.value, priceCurrency: i.currency })),
 					isAcceptingNewPatients: bookable ? true : undefined,
 					potentialAction: bookable ? { '@type': 'ReserveAction', name: 'احجز موعداً', target: url } : undefined,
 				}),
-				{ '@type': 'ProfilePage', '@id': url, url, name: shown, inLanguage: 'ar', mainEntity: { '@id': url + '#provider' }, isPartOf: { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera' }, publisher },
+				tidy({
+					'@type': 'ProfilePage', '@id': url, url, name: shown, inLanguage: 'ar', mainEntity: { '@id': url + '#provider' }, isPartOf: { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera' }, publisher,
+					// His own answers to the questions his patients ask.
+					hasPart: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a, author: { '@id': url + '#provider' } } })),
+				}),
 				// The way up: his specialty, city and neighbourhood pages (only in the data — his page stays his).
 				breadcrumb(shown, url, listingsOf(d, o.listings || []).pop()?.crumbs || []),
 			],
@@ -280,6 +285,14 @@ function writeSocial(p: Page, row: Row) {
 	p.show('data-sec="social"').fill('data-social-list', socialTiles(links, logos));
 }
 
+/** «أسعار الخدمات» and «أسئلة شائعة»: what the clinic stated, word for word. */
+function writePrices(p: Page, items: PriceItem[]) {
+	if (items.length) p.show('data-sec="prices"').fill('data-prices', items.map((i) => `<div><dt>${esc(i.service)}</dt><dd>${esc(i.text)}</dd></div>`).join(''));
+}
+function writeFaqs(p: Page, items: FaqItem[]) {
+	if (items.length) p.show('data-sec="faqs"').fill('data-faqs', items.map((f) => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join(''));
+}
+
 function embed(p: Page, data: any) {
 	p.swap(/<\/body>/, 'the body end', `<script type="application/json" id="entity-data">${scriptJson(data)}</script></body>`);
 }
@@ -315,6 +328,8 @@ export function doctorPage(shell: string, d: Row, o: Options): string {
 	writeContact(p, contactNumbers(d, 'doctor'));
 	writeSocial(p, d);
 	writeShared(p, d, d.profile_description, d.opening_hours, { langs: true });
+	writePrices(p, priceItems(d.pricing));
+	writeFaqs(p, faqItems(d.faqs));
 	embed(p, { doctor: pick(d, DOCTOR_FIELDS) });
 	return p.html;
 }
@@ -442,13 +457,13 @@ export function teamsByCenter(links: Row[], doctors: Row[]): Map<string, Row[]> 
 // ----- A listing page ------------------------------------------------------------------------
 const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.500 6-6 6 6 6"/></svg>';
 
-function listingCard(d: Row, o: Options): string {
+function listingCard(d: Row, o: Options, notes: string[] = []): string {
 	const name = doctorFullName(d) || 'طبيب', spec = doctorSpecialty(d), place = doctorPlace(d);
 	const where = [place.clinic, place.address].filter(Boolean).join(' · ');
 	const tag = doctorTags(d)[0]?.[1];
-	return `<a class="lc" href="/doctor/${esc(d.public_token)}">` +
+	return `<a class="lc" href="/doctor/${esc(d.public_token)}" data-id="${esc(d.id || '')}">` +
 		`<img src="${esc(doctorPhotoUrl(o.api, d) || placeholderFor(d))}" alt="" width="64" height="64" loading="lazy" decoding="async">` +
-		`<span class="lc-t"><b>${esc(name)}</b>${spec ? `<span>${esc(spec)}</span>` : ''}${where ? `<small>${esc(where)}</small>` : ''}${tag ? `<em>${esc(tag)}</em>` : ''}</span>${CHEVRON}</a>`;
+		`<span class="lc-t"><b>${esc(name)}</b>${spec ? `<span>${esc(spec)}</span>` : ''}${where ? `<small>${esc(where)}</small>` : ''}${notes.map((n) => `<i>${esc(n)}</i>`).join('')}${tag ? `<em>${esc(tag)}</em>` : ''}</span>${CHEVRON}</a>`;
 }
 
 /** One listing page: its words, a card per doctor, and the pages around it. Never a count. */
@@ -456,13 +471,22 @@ export function listingPage(shell: string, l: Listing, o: Options): string {
 	const p = new Page(shell);
 	const url = listingUrl(l.path);
 	const doctors = l.doctors.filter((d) => ID_RE.test(String(d.public_token || '')));
+	const qa = (l.qa || []).filter((x) => ID_RE.test(String(x.doctor?.public_token || '')));
 	const link = (c: { name: string; path: string }) => `<a href="${esc(encodeURI(c.path))}">${esc(c.name)}</a>`;
 	writeHead(p, {
 		title: l.title, description: l.description, url, image: SITE + '/og-image.png', large: true, type: 'website',
 		ld: {
 			'@context': 'https://schema.org',
 			'@graph': [
-				tidy({
+				tidy(qa.length ? {
+					// Questions and the answers doctors wrote: each answer under its author's name.
+					'@type': 'FAQPage', '@id': url, url, name: l.h1, description: l.description, inLanguage: 'ar',
+					isPartOf: { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera' }, publisher,
+					mainEntity: qa.map((x) => ({
+						'@type': 'Question', name: x.q,
+						acceptedAnswer: { '@type': 'Answer', text: x.a, author: { '@type': 'Person', name: doctorFullName(x.doctor) || 'طبيب', url: doctorUrl(x.doctor.public_token) } },
+					})),
+				} : {
 					'@type': 'CollectionPage', '@id': url, url, name: l.h1, description: l.description, inLanguage: 'ar',
 					isPartOf: { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera' }, publisher,
 					mainEntity: doctors.length ? {
@@ -478,7 +502,11 @@ export function listingPage(shell: string, l: Listing, o: Options): string {
 	const last = l.crumbs.length - 1;
 	p.fill('data-crumbs', l.crumbs.map((c, i) => (i === last ? `<b aria-current="page">${esc(c.name)}</b>` : link(c))).join('<i aria-hidden="true">‹</i>'));
 	p.text('data-h1', l.h1).text('data-lead', l.lead);
-	if (doctors.length) p.show('data-list').fill('data-list', doctors.map((d) => listingCard(d, o)).join(''));
+	if (qa.length) {
+		p.show('data-qa').fill('data-qa', qa.map((x) => `<article><h2>${esc(x.q)}</h2><p>${esc(x.a)}</p>` +
+			`<a href="/doctor/${esc(x.doctor.public_token)}">${esc(['جواب ' + (doctorFullName(x.doctor) || 'الطبيب'), doctorSpecialty(x.doctor)].filter(Boolean).join(' — '))}</a></article>`).join(''));
+	}
+	if (doctors.length) p.show('data-list').fill('data-list', doctors.map((d) => listingCard(d, o, l.notes?.[d.public_token] || [])).join(''));
 	if (l.siblings.length) {
 		p.show('data-siblings').fill('data-siblings', l.siblings.map((g) => `<section><h2>${esc(g.heading)}</h2><ul>${g.links.map((x) => `<li>${link(x)}</li>`).join('')}</ul></section>`).join(''));
 	}

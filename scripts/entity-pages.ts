@@ -24,7 +24,8 @@
 import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config/supabase-public.ts';
-import { ID_RE, centerPage, doctorPage, listingPage, listings, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
+import { INDEXNOW_ENDPOINT, announceBody } from '../src/scripts/site/announce.ts';
+import { ID_RE, centerPage, centerUrl, doctorPage, doctorUrl, listingPage, listingUrl, listings, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
 import { SOCIAL_NETWORKS } from '../src/scripts/site/social-links.ts';
 
 const args = process.argv.slice(2);
@@ -110,7 +111,9 @@ const CHECK_DOCTOR: Row = {
 	address: { city: 'دمشق', street: 'شارع الفحص', neighborhood: 'الحي' }, location: { lat: 33.5, lng: 36.3 },
 	profile_description: { parts: [{ delta: [{ insert: 'نبذة للفحص. '.repeat(30) }] }] },
 	opening_hours: { sat: [{ from: '09:00', to: '14:00' }], sun: [], mon: [{ from: '10:00', to: '24:00' }] },
-	offered_services: { 'خدمة 1': '', 'خدمة 2': '', 'خدمة 3': '', 'خدمة 4': '', 'خدمة 5': '', 'خدمة 6': '', 'خدمة 7': '' },
+	offered_services: { 'زراعة الأسنان': '', 'خدمة 2': '', 'خدمة 3': '', 'خدمة 4': '', 'خدمة 5': '', 'خدمة 6': '', 'خدمة 7': '' },
+	pricing: [{ service: 'زراعة الأسنان', amount: '100000', currency: 'SYP' }],
+	faqs: { 'سؤال أول للفحص؟': 'جواب للفحص. '.repeat(5), 'سؤال ثانٍ للفحص؟': 'جواب للفحص. '.repeat(5) },
 	languages: ['ar', 'en'], is_bookable_subscription: true, verification_status: 'verified', require_confirmation: false,
 	contact_mobile: '00963900000000', contact_phones: [{ city_code: '011', number: '0000000' }],
 	social_links: CHECK_SOCIAL,
@@ -141,11 +144,13 @@ async function main(): Promise<number> {
 		const c = centerPage(centerShell, CHECK_CENTER, [{ ...CHECK_DOCTOR, center_kind: 'member' }, { ...CHECK_DOCTOR, id: 'x2', public_token: 'check002' }], o);
 		centerPage(centerShell, { id: CHECK_CENTER.id, name: 'مركز' }, [], o);
 		doctorPage(doctorShell, { public_token: 'check003' }, o);
-		const checkDoctors = [CHECK_DOCTOR, { ...CHECK_DOCTOR, id: '00000000-0000-4000-8000-000000000002', public_token: 'check002', gender: 'أنثى', opening_hours: { fri: [{ from: '10:00', to: '13:00' }] } }];
+		const checkDoctors = [CHECK_DOCTOR, { ...CHECK_DOCTOR, id: '00000000-0000-4000-8000-000000000002', public_token: 'check002', gender: 'أنثى', opening_hours: { fri: [{ from: '10:00', to: '13:00' }] }, faqs: { 'سؤال ثالث للفحص؟': 'جواب للفحص. '.repeat(5) } }];
 		const pages = listings(checkDoctors);
 		for (const l of pages) listingPage(listingShell, l, o);
 		doctorPage(doctorShell, CHECK_DOCTOR, { ...o, listings: pages });
-		if (pages.length < 6) throw new Error('check: the listing pages of the built-in rows are missing');
+		for (const kind of ['city', 'area', 'women', 'friday', 'specialty', 'hub', 'services', 'service-city', 'questions']) {
+			if (!pages.some((l) => l.kind === kind)) throw new Error(`check: the built-in rows made no «${kind}» page`);
+		}
 		log(`check passed (doctor page ${d.length} bytes, centre page ${c.length} bytes)`);
 		return 0;
 	}
@@ -166,10 +171,12 @@ async function main(): Promise<number> {
 	await mkdir(path.join(out, 'center'), { recursive: true });
 	let changed = 0, failed = 0;
 	const kept = { doctor: new Set<string>(), center: new Set<string>() };
+	// The pages that are new or changed in this run, for --announce.
+	const news: string[] = [];
 	const write = async (kind: 'doctor' | 'center', id: string, make: () => string) => {
 		kept[kind].add(id + '.html');
 		try {
-			if (await put(path.join(out, kind, id + '.html'), make())) changed++;
+			if (await put(path.join(out, kind, id + '.html'), make())) { changed++; news.push(kind === 'doctor' ? doctorUrl(id) : centerUrl(id)); }
 		} catch (err) {
 			// One profile that cannot be written never stops the others; its old page,
 			// if it has one, stays. Ids only in the log, never a name.
@@ -188,7 +195,7 @@ async function main(): Promise<number> {
 		listingDirs.add(dir);
 		try {
 			await mkdir(dir, { recursive: true });
-			if (await put(path.join(dir, 'index.html'), listingPage(listingShell, l, o))) changed++;
+			if (await put(path.join(dir, 'index.html'), listingPage(listingShell, l, o))) { changed++; news.push(listingUrl(l.path)); }
 		} catch (err) {
 			failed++;
 			console.error(`entity-pages: listing ${l.kind}: ${(err as Error).message}`);
@@ -203,6 +210,18 @@ async function main(): Promise<number> {
 	if (doctors.length) removed += await pruneListings(path.join(out, 'doctors'), listingDirs);
 	if (doctors.length || centers.length) {
 		if (await put(path.join(out, 'sitemap-profiles.xml'), profilesSitemap(doctors, centers, pages))) changed++;
+	}
+
+	// Bing, Yandex and the engines that share their list hear of a new or changed page now
+	// (IndexNow). Best effort: an engine that cannot be reached changes nothing here.
+	const body = flag('announce') ? announceBody(news) : null;
+	if (body) {
+		try {
+			const res = await fetch(INDEXNOW_ENDPOINT, { method: 'POST', headers: { 'content-type': 'application/json; charset=utf-8' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+			log(`announced ${body.urlList.length} pages: ${res.status}`);
+		} catch (err) {
+			log(`announce failed: ${(err as Error).name}`);
+		}
 	}
 
 	if (changed || removed || failed || flag('verbose')) {

@@ -22,7 +22,8 @@ const DOCTOR_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="doctor" hidde
 	'<span data-book-label>x</span><span data-book-label>x</span><h2 data-end-title>x</h2><div class="cd is-loading">' +
 	'<img data-doctor-image alt=""><i data-doctor-tick hidden></i><h2 data-doctor-name></h2><p data-doctor-specialty></p>' +
 	'<p data-doctor-card-place hidden><span data-doctor-card-place-t></span></p><b data-cd-back-name></b></div>' +
-	`<article data-sec="place" hidden><b data-doctor-clinic></b><span data-doctor-address-text></span></article>${SHARED}</div>${MSGS}</body></html>`;
+	`<article data-sec="place" hidden><b data-doctor-clinic></b><span data-doctor-address-text></span></article>${SHARED}` +
+	`<article data-sec="prices" hidden><dl data-prices></dl></article><article data-sec="faqs" hidden><div data-faqs></div></article></div>${MSGS}</body></html>`;
 const CENTER_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="center" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
 	'<span data-book-label>x</span><h2 data-end-title>x</h2><div class="cd is-loading"><img data-center-image alt=""><span data-center-type></span>' +
 	'<h2 data-center-name></h2><p data-center-card-place hidden><span data-center-card-place-t></span></p><b data-cd-back-name></b></div>' +
@@ -167,7 +168,7 @@ test('the sitemap names every profile once, with its last change', () => {
 
 // ----- Listing pages -------------------------------------------------------------------------
 const LISTING_SHELL = `<html>${HEAD}<body><main class="ls" data-listing><nav data-crumbs></nav><h1 data-h1>x</h1><p data-lead>x</p>` +
-	'<div class="ls-list" data-list hidden></div><div class="ls-more" data-siblings hidden></div></main></body></html>';
+	'<div data-qa hidden></div><div class="ls-list" data-list hidden></div><div class="ls-more" data-siblings hidden></div></main></body></html>';
 const second = { ...doctor, id: 'd2', public_token: 'TOKEN456', first_name: 'ريم', last_name: 'الحلبي', gender: 'أنثى', contact_mobile: '00963911111111' };
 
 test('a listing page: its own head, a card and a link per doctor, the pages around it, and no count', () => {
@@ -257,4 +258,69 @@ test('no accounts, no card; a value that is not a list draws nothing', () => {
 test('a shell without a logo for a stored network is refused', () => {
 	const row = { ...doctor, social_links: [{ network: 'x', url: 'https://x.com/clinic' }] };
 	assert.throws(() => doctorPage(DOCTOR_SHELL.replace('data-logo="x"', 'data-logo="gone"'), row, o), TemplateError);
+});
+
+// ----- Prices, questions, services -----------------------------------------------------------
+test('prices and questions are on the doctor\'s page word for word, in its data, and cannot break out', () => {
+	const html = doctorPage(DOCTOR_SHELL, {
+		...doctor,
+		pricing: [{ service: 'زراعة سن', amount: '١٥٠٠٠٠', currency: 'SYP' }, { service: 'معاينة', amount: 'تبدأ من 50', currency: 'USD' }, { service: '', amount: '5', currency: 'USD' }, { service: 'بلا سعر', amount: '' }],
+		faqs: { 'هل التبييض آمن؟': '<b>نعم</b> عند طبيب مختص', 'سؤال بلا جواب': '' },
+	}, o);
+	assert.match(html, /<article data-sec="prices"><dl data-prices><div><dt>زراعة سن<\/dt><dd>150,000 ل\.س<\/dd><\/div><div><dt>معاينة<\/dt><dd>تبدأ من 50 دولار<\/dd><\/div><\/dl>/);
+	assert.match(html, /<article data-sec="faqs"><div data-faqs><details><summary>هل التبييض آمن؟<\/summary><p>&lt;b&gt;نعم&lt;\/b&gt; عند طبيب مختص<\/p><\/details><\/div>/);
+	const graph = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1])['@graph'];
+	// Only a plain number is stated as a price to a search engine.
+	assert.deepEqual(graph[0].makesOffer, [{ '@type': 'Offer', name: 'زراعة سن', price: 150000, priceCurrency: 'SYP' }]);
+	assert.equal(graph[1].hasPart.length, 1);
+	assert.equal(graph[1].hasPart[0].acceptedAnswer.author['@id'], graph[0]['@id']);
+	assert.match(doctorHeadText({ ...doctor, pricing: [{ service: 'معاينة', amount: '10', currency: 'USD' }] }).description, /أسعار الخدمات/);
+
+	const none = doctorPage(DOCTOR_SHELL, doctor, o);
+	assert.match(none, /data-sec="prices" hidden/);
+	assert.match(none, /data-sec="faqs" hidden/);
+	assert.doesNotMatch(doctorHeadText(doctor).description, /أسعار/);
+});
+
+test('an orthopaedist or an endocrinologist is not typed as a dentist', () => {
+	const type = (d: any) => (doctorHead(d, o).ld as any)['@graph'][0]['@type'];
+	assert.equal(type(doctor), 'Dentist');
+	assert.equal(type({ ...doctor, specialty: 'تقويم الأسنان', specialty_key: 'orthodontics' }), 'Dentist');
+	assert.equal(type({ ...doctor, specialty: 'جراحة عظمية', specialty_key: 'orthopedics' }), 'Physician');
+	assert.equal(type({ ...doctor, specialty: 'غدد صم', specialty_key: 'endocrinology' }), 'Physician');
+});
+
+test('a service page: the clinic\'s own wording and stated price under its card, and never a count', () => {
+	const pages = listings([doctor, { ...second, offered_services: { 'زراعة وتجميل الاسنان': '' }, pricing: [{ service: 'زراعة سن واحد', amount: '300', currency: 'USD' }] }]);
+	const page = pages.find((l) => l.path === '/doctors/خدمات/زراعة-الاسنان/دمشق/')!;
+	assert.equal(page.kind, 'service-city');
+	assert.equal(page.title, 'زراعة الأسنان في دمشق — العيادات، العناوين، الأسعار والحجز | DocSera');
+	const html = listingPage(LISTING_SHELL, page, o);
+	assert.match(html, /<i>من خدمات العيادة: زراعة<\/i>/);
+	assert.match(html, /<i>من خدمات العيادة: زراعة وتجميل الاسنان<\/i><i>زراعة سن واحد: 300 دولار<\/i>/);
+	assert.match(html, /"ItemList"/);
+	assert.match(html, /data-id="d2"/);
+	// One city: the country has no page of its own for the service; the services have a hub.
+	assert.ok(!pages.some((l) => l.kind === 'service'));
+	const hub = listingPage(LISTING_SHELL, pages.find((l) => l.kind === 'services')!, o);
+	assert.match(hub, /href="\/doctors\/%D8%AE%D8%AF%D9%85%D8%A7%D8%AA\/[^"]+\/[^"]+\/">زراعة الأسنان في دمشق<\/a>/);
+	for (const l of pages) assert.doesNotMatch(l.title + l.h1 + l.lead + l.description, /\d|أفضل|افضل/);
+});
+
+test('a page of questions needs real answers from more than one doctor, each under its author', () => {
+	const long = 'يختلف ذلك من حالة إلى أخرى، ويحدده الطبيب بعد المعاينة السريرية والصورة.';
+	const one = { ...doctor, faqs: { 'كم جلسة يحتاج علاج العصب؟': long, 'هل التبييض يؤذي الأسنان؟': long, 'قصير؟': 'لا' } };
+	assert.ok(!listings([one, second]).some((l) => l.kind === 'questions'), 'one author is not a page');
+	const pages = listings([one, { ...second, faqs: { 'متى أستطيع الأكل بعد الحشوة؟': long, 'هل التبييض يؤذي الأسنان؟': 'جواب آخر' } }]);
+	const page = pages.find((l) => l.kind === 'questions')!;
+	assert.equal(page.path, '/doctors/طب-الاسنان/اسئلة/');
+	assert.deepEqual(page.qa!.map((x) => x.doctor.public_token), ['TOKEN123', 'TOKEN123', 'TOKEN456']);
+	const html = listingPage(LISTING_SHELL, page, o);
+	assert.match(html, /<article><h2>كم جلسة يحتاج علاج العصب؟<\/h2><p>[^<]+<\/p><a href="\/doctor\/TOKEN123">جواب د\. سامي النجار — طب الأسنان<\/a><\/article>/);
+	const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)![1])['@graph'][0];
+	assert.equal(ld['@type'], 'FAQPage');
+	assert.equal(ld.mainEntity[2].acceptedAnswer.author.url, 'https://docsera.app/doctor/TOKEN456');
+	assert.match(page.lead, /رأي الطبيب الذي كتبه/);
+	// The specialty's page and the hub lead to it.
+	assert.ok(pages.find((l) => l.kind === 'specialty')!.siblings.some((g) => g.links.some((x) => x.path === page.path)));
 });
