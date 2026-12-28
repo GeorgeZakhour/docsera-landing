@@ -35,6 +35,8 @@ const I = {
 	go: '<path d="m4 11 16-7-7 16-2.2-6.800z"/>',
 	phone: '<path d="M6.500 4h3l1.600 4.200-2 1.400a11 11 0 0 0 5.300 5.300l1.400-2 4.200 1.600v3a2.500 2.500 0 0 1-2.700 2.500A14.300 14.300 0 0 1 4 6.700 2.500 2.500 0 0 1 6.500 4z"/>',
 	cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+	price: '<rect x="3.500" y="6" width="17" height="12" rx="3"/><circle cx="12" cy="12" r="2.600"/><path d="M7 9.500v5M17 9.500v5"/>',
+	ask: '<circle cx="12" cy="12" r="8.500"/><path d="M9.600 9.600a2.500 2.500 0 1 1 3.600 2.200c-.800.500-1.200 1-1.200 1.900"/><path d="M12 16.600v.100"/>',
 };
 ---
 
@@ -121,6 +123,15 @@ const I = {
 						<ul class="svc" data-services></ul>
 						<button type="button" class="more" data-svc-more hidden>عرض الكل</button>
 					</article>
+					<article class="sc" data-sec="prices" hidden>
+						<header><i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.price} /></i><h2>أسعار الخدمات</h2></header>
+						<dl class="prices" data-prices></dl>
+						<p class="fine">الأسعار كما أعلنتها العيادة، وقد تختلف بحسب الحالة.</p>
+					</article>
+					<article class="sc" data-sec="faqs" hidden>
+						<header><i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={I.ask} /></i><h2>أسئلة شائعة</h2></header>
+						<div class="faq" data-faqs></div>
+					</article>
 					<article class="sc sc-map" data-sec="place" hidden>
 						<div class="map" aria-hidden="true">
 							<svg viewBox="0 0 640 210" preserveAspectRatio="xMidYMid slice">
@@ -184,7 +195,7 @@ const I = {
 <script>
 	import { SUPABASE_URL, SUPABASE_ANON_KEY, attributionSource, fireBeacon } from '../scripts/reach';
 	import { initEntityCta } from '../scripts/entity-cta';
-	import { byData, embeddedEntity, markNotIndexable, placeholderFor, renderBio, renderContact, trackEntity, renderHours, renderLanguages, renderServices, revealCards, sameRow, setHead, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
+	import { byData, embeddedEntity, markNotIndexable, placeholderFor, renderBio, renderContact, trackEntity, renderHours, renderLanguages, renderServices, renderPrices, renderFaqs, revealCards, sameRow, setHead, setMapLink, showSec, startCard, wireSheet } from '../scripts/site/profile-card';
 	import { doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, doctorTags, nameFontSize } from '../scripts/site/profile-data.ts';
 
 	// Local previews only: a fictional doctor at /doctor/?preview=1. The flag exists only in
@@ -327,6 +338,8 @@ const I = {
 		renderContact(d, 'doctor');
 		renderHours(d.opening_hours);
 		renderServices(d.offered_services);
+		renderPrices(d.pricing);
+		renderFaqs(d.faqs);
 		renderLanguages(d.languages);
 		renderImage(d, fullName);
 		setCardState('ready');
@@ -532,6 +545,21 @@ const I = {
 	.week dl :global(dt), .week dl :global(dd) { margin: 0; }
 	.svc.short :global(li:nth-child(n+7)) { display: none; }
 	.svc { display: flex; flex-wrap: wrap; gap: 7px; margin: 0; padding: 0; list-style: none; }
+	.prices { display: grid; margin: 0; }
+	.prices :global(div) { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 9px 0; border-top: 1px dashed var(--line); }
+	.prices :global(div:first-child) { border-top: 0; padding-top: 2px; }
+	.prices :global(dt) { font-size: .98rem; font-weight: 700; line-height: 1.6; color: var(--ink); }
+	.prices :global(dd) { flex: none; margin: 0; font-size: .98rem; font-weight: 800; line-height: 1.6; color: var(--deep); }
+	.fine { margin: 10px 0 0; font-size: .84rem; line-height: 1.7; color: var(--sub); }
+	.faq { display: grid; }
+	.faq :global(details) { border-top: 1px dashed var(--line); }
+	.faq :global(details:first-child) { border-top: 0; }
+	.faq :global(summary) { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 0; font-size: .98rem; font-weight: 700; line-height: 1.6; color: var(--ink); cursor: pointer; list-style: none; }
+	.faq :global(summary::-webkit-details-marker) { display: none; }
+	.faq :global(summary::after) { content: ''; flex: none; width: 8px; height: 8px; margin-inline-end: 4px; border: solid var(--main); border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); transition: transform .2s ease; }
+	.faq :global(details[open] summary::after) { transform: rotate(-135deg); }
+	.faq :global(summary:focus-visible) { outline: 3px solid var(--main); outline-offset: 2px; border-radius: 6px; }
+	.faq :global(p) { margin: 0 0 12px; font-size: .96rem; line-height: 1.85; color: var(--sub); }
 	.svc :global(li) { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: .94rem; font-weight: 700; line-height: 1.5; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 	.svc :global(svg) { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--main); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 	.sc-map { padding: 0; }

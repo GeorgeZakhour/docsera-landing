@@ -103,7 +103,9 @@ const CHECK_DOCTOR: Row = {
 	address: { city: 'دمشق', street: 'شارع الفحص', neighborhood: 'الحي' }, location: { lat: 33.5, lng: 36.3 },
 	profile_description: { parts: [{ delta: [{ insert: 'نبذة للفحص. '.repeat(30) }] }] },
 	opening_hours: { sat: [{ from: '09:00', to: '14:00' }], sun: [], mon: [{ from: '10:00', to: '24:00' }] },
-	offered_services: { 'خدمة 1': '', 'خدمة 2': '', 'خدمة 3': '', 'خدمة 4': '', 'خدمة 5': '', 'خدمة 6': '', 'خدمة 7': '' },
+	offered_services: { 'زراعة الأسنان': '', 'خدمة 2': '', 'خدمة 3': '', 'خدمة 4': '', 'خدمة 5': '', 'خدمة 6': '', 'خدمة 7': '' },
+	pricing: [{ service: 'زراعة الأسنان', amount: '100000', currency: 'SYP' }],
+	faqs: { 'سؤال أول للفحص؟': 'جواب للفحص. '.repeat(5), 'سؤال ثانٍ للفحص؟': 'جواب للفحص. '.repeat(5) },
 	languages: ['ar', 'en'], is_bookable_subscription: true, verification_status: 'verified', require_confirmation: false,
 	contact_mobile: '00963900000000', contact_phones: [{ city_code: '011', number: '0000000' }],
 };
@@ -132,11 +134,13 @@ async function main(): Promise<number> {
 		const c = centerPage(centerShell, CHECK_CENTER, [{ ...CHECK_DOCTOR, center_kind: 'member' }, { ...CHECK_DOCTOR, id: 'x2', public_token: 'check002' }], o);
 		centerPage(centerShell, { id: CHECK_CENTER.id, name: 'مركز' }, [], o);
 		doctorPage(doctorShell, { public_token: 'check003' }, o);
-		const checkDoctors = [CHECK_DOCTOR, { ...CHECK_DOCTOR, id: '00000000-0000-4000-8000-000000000002', public_token: 'check002', gender: 'أنثى', opening_hours: { fri: [{ from: '10:00', to: '13:00' }] } }];
+		const checkDoctors = [CHECK_DOCTOR, { ...CHECK_DOCTOR, id: '00000000-0000-4000-8000-000000000002', public_token: 'check002', gender: 'أنثى', opening_hours: { fri: [{ from: '10:00', to: '13:00' }] }, faqs: { 'سؤال ثالث للفحص؟': 'جواب للفحص. '.repeat(5) } }];
 		const pages = listings(checkDoctors);
 		for (const l of pages) listingPage(listingShell, l, o);
 		doctorPage(doctorShell, CHECK_DOCTOR, { ...o, listings: pages });
-		if (pages.length < 6) throw new Error('check: the listing pages of the built-in rows are missing');
+		for (const kind of ['city', 'area', 'women', 'friday', 'specialty', 'hub', 'services', 'service-city', 'questions']) {
+			if (!pages.some((l) => l.kind === kind)) throw new Error(`check: the built-in rows made no «${kind}» page`);
+		}
 		log(`check passed (doctor page ${d.length} bytes, centre page ${c.length} bytes)`);
 		return 0;
 	}

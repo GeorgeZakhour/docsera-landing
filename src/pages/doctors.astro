@@ -23,6 +23,7 @@ import { WEB_APP_URL } from '../config/links';
 			<h1 data-h1>ابحث عن طبيبك</h1>
 			<p class="ls-lead" data-lead>الأطباء والعيادات على DocSera حسب الاختصاص والمدينة والمنطقة.</p>
 
+			<div class="ls-qa" data-qa hidden></div>
 			<div class="ls-list" data-list hidden></div>
 			<div class="ls-more" data-siblings hidden></div>
 
@@ -44,7 +45,7 @@ import { WEB_APP_URL } from '../config/links';
 
 <script>
 	import { fireBeacon, trackStoreTaps } from '../scripts/reach';
-	import { referrerClass } from '../scripts/site/visit.ts';
+	import { eventFor, referrerClass } from '../scripts/site/visit.ts';
 
 	const page = document.querySelector<HTMLElement>('[data-listing]');
 	const kind = page?.dataset.kind || '';
@@ -66,6 +67,12 @@ import { WEB_APP_URL } from '../config/links';
 		});
 	}
 	if (page) trackStoreTaps(page, 'listing');
+	// A doctor opened from a list: the app's own name for it, so one figure counts both.
+	page?.addEventListener('click', (e) => {
+		const card = (e.target as Element | null)?.closest?.<HTMLElement>('a.lc');
+		const ev = card && eventFor('search_result_clicked', 'doctor_id', card.dataset.id, { list_type: 'landing_' + kind, source: 'web', ref: referrerClass(document.referrer, 'docsera.app'), surface: 'landing' });
+		if (ev) fireBeacon(ev.name, 'search', null, ev.properties);
+	});
 </script>
 
 <style>
@@ -89,6 +96,13 @@ import { WEB_APP_URL } from '../config/links';
 	.ls-list :global(.lc-t span) { font-size: .94rem; font-weight: 700; line-height: 1.6; color: var(--deep); }
 	.ls-list :global(.lc-t small) { font-size: .88rem; line-height: 1.6; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.ls-list :global(.lc-t em) { justify-self: start; margin-top: 5px; padding: 1px 9px; font-size: .8rem; font-style: normal; font-weight: 800; line-height: 1.7; color: var(--deep); background: var(--tint); border-radius: 8px; }
+	.ls-list :global(.lc-t i) { margin-top: 3px; font-size: .88rem; font-style: normal; font-weight: 700; line-height: 1.7; color: var(--ink); }
+	.ls-qa { display: grid; gap: 12px; max-width: 760px; margin-top: 28px; }
+	.ls-qa :global(article) { padding: 18px 20px; background: #fff; border: 1px solid var(--border); border-radius: 18px; }
+	.ls-qa :global(h2) { margin: 0; font-size: 1.08rem; font-weight: 800; line-height: 1.6; }
+	.ls-qa :global(p) { margin: 6px 0 10px; font-size: 1rem; line-height: 1.9; color: var(--ink); }
+	.ls-qa :global(a) { font-size: .92rem; font-weight: 700; color: var(--deep); text-decoration: none; }
+	.ls-qa :global(a:hover) { text-decoration: underline; }
 	.ls-list :global(.lc > svg) { width: 18px; height: 18px; fill: none; stroke: #9DB1B2; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
 	.ls-more { display: grid; gap: 22px; margin-top: 36px; }
