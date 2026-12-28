@@ -1,0 +1,117 @@
+---
+// The listing pages — «دكتور أسنان في القصور، دمشق» — are ONE static shell. The generator
+// (scripts/entity-pages.ts) writes a copy of it per specialty, city and neighbourhood that a
+// public doctor really has, into /_gen/doctors/…, and nginx serves that copy at
+// /doctors/<specialty>/<city>/<neighbourhood>/. A page is plain HTML: nothing on it waits
+// for a script. Which pages exist and what they say: src/scripts/site/listing-data.ts.
+//
+// The file built here is only what /doctors/ answers when the generator has never run; it
+// tells search engines not to keep it.
+import Layout from '../layouts/Layout.astro';
+import Footer from '../components/Footer.astro';
+import SiteHeader from '../components/site/SiteHeader.astro';
+import StoreBadges from '../components/StoreBadges.astro';
+import { WEB_APP_URL } from '../config/links';
+---
+
+<Layout title="ابحث عن طبيبك — DocSera" canonical={false}>
+	<SiteHeader />
+
+	<main class="ls" data-listing>
+		<div class="ls-in">
+			<nav class="ls-crumbs" aria-label="المسار" data-crumbs></nav>
+			<h1 data-h1>ابحث عن طبيبك</h1>
+			<p class="ls-lead" data-lead>الأطباء والعيادات على DocSera حسب الاختصاص والمدينة والمنطقة.</p>
+
+			<div class="ls-list" data-list hidden></div>
+			<div class="ls-more" data-siblings hidden></div>
+
+			<section class="ls-app">
+				<div>
+					<h2>احجز موعدك من تطبيق DocSera</h2>
+					<p>اختر الطبيب، شاهد المواعيد المتاحة، واحجز في دقيقة.</p>
+				</div>
+				<div class="ls-app-go">
+					<StoreBadges adaptive size="lg" align="start" />
+					<a class="ls-web" href={WEB_APP_URL} rel="noopener">أو افتحه من المتصفح</a>
+				</div>
+			</section>
+		</div>
+	</main>
+
+	<Footer seamless />
+</Layout>
+
+<script>
+	import { fireBeacon, trackStoreTaps } from '../scripts/reach';
+	import { referrerClass } from '../scripts/site/visit.ts';
+
+	const page = document.querySelector<HTMLElement>('[data-listing]');
+	const kind = page?.dataset.kind || '';
+	if (!kind) {
+		// The bare shell: nothing to list, nothing a search engine should keep.
+		const m = document.createElement('meta');
+		m.name = 'robots';
+		m.content = 'noindex';
+		document.head.appendChild(m);
+	} else {
+		// One anonymous count per page and browser session: which listing pages people
+		// arrive on, and from what kind of place. The address is our own page's path.
+		const path = decodeURI(window.location.pathname);
+		fireBeacon('listing_page_viewed', 'acquisition', 'ds_listing_' + path, {
+			path: path.slice(0, 160),
+			kind: kind,
+			ref: referrerClass(document.referrer, 'docsera.app'),
+			surface: 'landing',
+		});
+	}
+	if (page) trackStoreTaps(page, 'listing');
+</script>
+
+<style>
+	.ls { --main: #009092; --deep: #007474; --ink: #0E2B2C; --sub: #5B7071; --line: #E2EDED; --border: #E9F2F2; --tint: #E6F6F5; --page: #F4FAF9; min-height: 70vh; color: var(--ink); background: var(--page); }
+	.ls-in { max-width: 1040px; box-sizing: border-box; margin: 0 auto; padding: 112px 20px 64px; }
+	.ls-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 1.6em; font-size: .92rem; font-weight: 700; color: var(--sub); }
+	.ls-crumbs :global(a) { color: var(--deep); text-decoration: none; }
+	.ls-crumbs :global(a:hover) { text-decoration: underline; }
+	.ls-crumbs :global(i) { font-style: normal; color: #9DB1B2; }
+	.ls-crumbs :global(b) { font-weight: 700; color: var(--sub); }
+	h1 { margin: 14px 0 0; font-size: clamp(1.75rem, 4.6vw, 2.6rem); font-weight: 800; line-height: 1.45; text-wrap: balance; }
+	.ls-lead { max-width: 720px; margin: 10px 0 0; font-size: 1.06rem; line-height: 1.85; color: var(--sub); }
+
+	.ls-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; margin-top: 28px; }
+	.ls-list :global(.lc) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 14px; padding: 14px 16px; color: inherit; text-decoration: none; background: #fff; border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 14px 30px -26px rgba(0, 70, 74, .7); transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease; }
+	.ls-list :global(.lc:hover) { border-color: #BFE7E2; box-shadow: 0 18px 34px -22px rgba(0, 70, 74, .6); transform: translateY(-1px); }
+	.ls-list :global(.lc:focus-visible) { outline: 3px solid var(--main); outline-offset: 2px; }
+	.ls-list :global(.lc img) { width: 64px; height: 64px; object-fit: cover; background: #EAF8F6; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 8px 16px -8px rgba(0, 60, 62, .55); box-sizing: border-box; }
+	.ls-list :global(.lc-t) { display: grid; min-width: 0; }
+	.ls-list :global(.lc-t b) { font-size: 1.08rem; font-weight: 800; line-height: 1.5; }
+	.ls-list :global(.lc-t span) { font-size: .94rem; font-weight: 700; line-height: 1.6; color: var(--deep); }
+	.ls-list :global(.lc-t small) { font-size: .88rem; line-height: 1.6; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.ls-list :global(.lc-t em) { justify-self: start; margin-top: 5px; padding: 1px 9px; font-size: .8rem; font-style: normal; font-weight: 800; line-height: 1.7; color: var(--deep); background: var(--tint); border-radius: 8px; }
+	.ls-list :global(.lc > svg) { width: 18px; height: 18px; fill: none; stroke: #9DB1B2; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+	.ls-more { display: grid; gap: 22px; margin-top: 36px; }
+	.ls-more :global(h2) { margin: 0 0 10px; font-size: 1.02rem; font-weight: 800; line-height: 1.6; }
+	.ls-more :global(ul) { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+	.ls-more :global(a) { display: inline-block; padding: 7px 15px; font-size: .96rem; font-weight: 700; line-height: 1.6; color: var(--deep); text-decoration: none; background: #fff; border: 1px solid var(--border); border-radius: 12px; transition: border-color .2s ease, background .2s ease; }
+	.ls-more :global(a:hover) { background: var(--tint); border-color: #BFE7E2; }
+	.ls-more :global(a:focus-visible) { outline: 3px solid var(--main); outline-offset: 2px; }
+
+	.ls-app { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px; margin-top: 44px; padding: 24px 26px; background: #fff; border: 1px solid var(--border); border-radius: 24px; }
+	.ls-app h2 { margin: 0; font-size: 1.22rem; font-weight: 800; line-height: 1.5; }
+	.ls-app p { margin: 4px 0 0; font-size: .98rem; line-height: 1.7; color: var(--sub); }
+	.ls-app-go { display: grid; gap: 10px; }
+	.ls-web { font-size: .94rem; font-weight: 700; color: var(--deep); text-decoration: none; }
+	.ls-web:hover { text-decoration: underline; }
+
+	@media (max-width: 640px) {
+		.ls-in { padding: 96px 16px 48px; }
+		.ls-list { grid-template-columns: minmax(0, 1fr); }
+		.ls-app { padding: 20px; }
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.ls-list :global(.lc) { transition: none; }
+		.ls-list :global(.lc:hover) { transform: none; }
+	}
+</style>

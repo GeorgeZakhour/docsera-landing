@@ -3,7 +3,7 @@
 // markers proves the rules: what is written, what is escaped, what never leaves a row.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TemplateError, centerPage, doctorHead, doctorPage, profilesSitemap, teamsByCenter } from './entity-pages.ts';
+import { TemplateError, centerPage, doctorHead, doctorPage, listingPage, listings, profilesSitemap, teamsByCenter } from './entity-pages.ts';
 import { centerHeadText, contactNumbers, doctorHeadText } from './site/profile-data.ts';
 
 const o = { api: 'https://api.example' };
@@ -160,4 +160,59 @@ test('the sitemap names every profile once, with its last change', () => {
 	const xml = profilesSitemap([{ ...doctor, last_updated: '2026-10-26T09:03:38+00:00' }], [{ id: 'c-1', updated_at: null }]);
 	assert.match(xml, /<url><loc>https:\/\/docsera\.app\/doctor\/TOKEN123<\/loc><lastmod>2026-10-26<\/lastmod><\/url>/);
 	assert.match(xml, /<url><loc>https:\/\/docsera\.app\/center\/c-1<\/loc><\/url>/);
+});
+
+// ----- Listing pages -------------------------------------------------------------------------
+const LISTING_SHELL = `<html>${HEAD}<body><main class="ls" data-listing><nav data-crumbs></nav><h1 data-h1>x</h1><p data-lead>x</p>` +
+	'<div class="ls-list" data-list hidden></div><div class="ls-more" data-siblings hidden></div></main></body></html>';
+const second = { ...doctor, id: 'd2', public_token: 'TOKEN456', first_name: 'ريم', last_name: 'الحلبي', gender: 'أنثى', contact_mobile: '00963911111111' };
+
+test('a listing page: its own head, a card and a link per doctor, the pages around it, and no count', () => {
+	const pages = listings([doctor, second]);
+	const area = pages.find((l) => l.kind === 'area')!;
+	const html = listingPage(LISTING_SHELL, area, o);
+	assert.match(html, /<title>دكتور أسنان في القصور، دمشق — العنوان، رقم العيادة والحجز \| DocSera<\/title>/);
+	assert.ok(html.includes(`<link rel="canonical" href="https://docsera.app${encodeURI(area.path)}">`), 'canonical, percent-encoded');
+	assert.match(html, /<meta property="og:type" content="website">/);
+	assert.match(html, /<main class="ls" data-listing data-kind="area">/);
+	assert.match(html, /<h1 data-h1>دكتور أسنان في القصور<\/h1>/);
+	assert.equal((html.match(/class="lc" href="\/doctor\/TOKEN123"/g) || []).length, 1);
+	assert.equal((html.match(/class="lc" href="\/doctor\/TOKEN456"/g) || []).length, 1);
+	assert.match(html, /<b>د\. سامي النجار<\/b><span>طب الأسنان<\/span>/);
+	assert.match(html, /<div class="ls-list" data-list>/);
+	assert.match(html, /<b aria-current="page">القصور<\/b>/);
+	assert.ok(html.includes(`<a href="${encodeURI('/doctors/طب-الاسنان/دمشق/')}">`), 'the way up to the city');
+	const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(html)![1]);
+	assert.deepEqual(ld['@graph'][0].mainEntity.itemListElement.map((x: any) => x.url), ['https://docsera.app/doctor/TOKEN123', 'https://docsera.app/doctor/TOKEN456']);
+	assert.deepEqual(ld['@graph'][1].itemListElement.map((x: any) => x.name), ['DocSera', 'الأطباء', 'طب الأسنان', 'دمشق', 'القصور']);
+	// The words a visitor reads never count the doctors; no contact detail of any kind is on a listing.
+	const visible = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+	assert.ok(!/[0-9٠-٩]/.test(visible), 'a digit in the visible words');
+	for (const secret of ['963900000000', '963911111111', 'x@example.com', '0999', 'REF1', 'tel:']) assert.ok(!html.includes(secret), secret);
+});
+
+test('the hub lists the pages and no doctor; a row cannot break out of a listing', () => {
+	const pages = listings([doctor, { ...second, first_name: '<img src=x onerror=1>', clinic: '"><script>alert(1)</script>' }]);
+	const hub = listingPage(LISTING_SHELL, pages.find((l) => l.kind === 'hub')!, o);
+	assert.match(hub, /<div class="ls-list" data-list hidden>/);
+	assert.match(hub, /<div class="ls-more" data-siblings><section><h2>طب الأسنان<\/h2>/);
+	const city = listingPage(LISTING_SHELL, pages.find((l) => l.kind === 'city')!, o);
+	assert.ok(!city.includes('<img src=x') && !city.includes('<script>alert'));
+});
+
+test('a doctor\'s page names the listing pages above it in its breadcrumb data only', () => {
+	const pages = listings([doctor]);
+	const html = doctorPage(DOCTOR_SHELL, doctor, { ...o, listings: pages });
+	const crumb = doctorHead(doctor, { ...o, listings: pages }).ld['@graph'][2];
+	assert.deepEqual(crumb.itemListElement.map((x: any) => x.name), ['DocSera', 'الأطباء', 'طب الأسنان', 'دمشق', 'القصور', 'د. سامي النجار']);
+	assert.equal(crumb.itemListElement[4].item, 'https://docsera.app' + encodeURI('/doctors/طب-الاسنان/دمشق/القصور/'));
+	assert.ok(!/href="\/doctors\//.test(html), 'his page links to no listing of other doctors');
+	assert.deepEqual(doctorHead(doctor, o).ld['@graph'][2].itemListElement.map((x: any) => x.name), ['DocSera', 'د. سامي النجار']);
+});
+
+test('the sitemap also names every listing page, percent-encoded', () => {
+	const pages = listings([doctor]);
+	const xml = profilesSitemap([doctor], [], pages);
+	for (const l of pages) assert.ok(xml.includes(`<loc>https://docsera.app${encodeURI(l.path)}</loc>`), l.path);
+	assert.ok(!/[\u0600-\u06FF]/.test(xml), 'no raw Arabic in the sitemap');
 });

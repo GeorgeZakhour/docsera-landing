@@ -19,14 +19,18 @@ import {
 	BIO_CLAMP, CENTER_PLACEHOLDER, SERVICES_SHOWN, bioText, centerAddress, centerHours, centerImageUrl, centerName,
 	centerHeadText, centerNameFontSize, centerTypeLabel, doctorAddress, doctorFullName, doctorHeadText, doctorPhotoUrl, doctorPlace, doctorSpecialty, hasHours,
 	isPhysician, languageNames, mapPoint, mapsUrl, nameFontSize, parsed, placeholderFor, serviceTitles, stringList,
-	contactNumbers, phoneLabel, weekLines, type ContactNumber,
+	contactNumbers, doctorTags, phoneLabel, weekLines, type ContactNumber,
 } from './site/profile-data.ts';
+import { listings, listingsOf, type Listing } from './site/listing-data.ts';
+
+export { listings, listingsOf, type Listing };
 
 export const SITE = 'https://docsera.app';
 export const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 export type Row = Record<string, any>;
-export interface Options { api: string }
+/** `listings`: the listing pages of this run, so a profile can name the ones it is on. */
+export interface Options { api: string; listings?: Listing[] }
 
 // ----- What a page carries of a row ---------------------------------------------------------
 // Only the columns the page draws. The views already blank every private column; this
@@ -110,7 +114,7 @@ class Page {
 }
 
 // ----- The head ------------------------------------------------------------------------------
-interface Head { title: string; description: string; url: string; image: string; large: boolean; ld: any }
+interface Head { title: string; description: string; url: string; image: string; large: boolean; ld: any; type?: string }
 
 function writeHead(p: Page, h: Head) {
 	// Out: the shell's generic title, description and preview tags. In: this profile's.
@@ -122,7 +126,7 @@ function writeHead(p: Page, h: Head) {
 		`<title>${esc(h.title)}</title>`,
 		`<meta name="description" content="${esc(h.description)}">`,
 		`<link rel="canonical" href="${esc(h.url)}">`,
-		`<meta property="og:type" content="profile">`,
+		`<meta property="og:type" content="${h.type || 'profile'}">`,
 		`<meta property="og:site_name" content="DocSera">`,
 		`<meta property="og:locale" content="ar_SY">`,
 		`<meta property="og:title" content="${esc(h.title)}">`,
@@ -171,11 +175,14 @@ const geoLd = (location: any) => {
 };
 const DENTAL_KEY = /dent|ortho|endo|perio|prostho|pedodont|maxillofac|oral/i;
 const isDental = (d: Row) => DENTAL_KEY.test(String(d.specialty_key || '')) || /أسنان|اسنان/.test(doctorSpecialty(d));
-const breadcrumb = (name: string, url: string) => ({
+export const listingUrl = (path: string) => SITE + encodeURI(path);
+/** DocSera › [the listing pages above] › this page. */
+const breadcrumb = (name: string, url: string, above: { name: string; path: string }[] = []) => ({
 	'@type': 'BreadcrumbList',
 	itemListElement: [
 		{ '@type': 'ListItem', position: 1, name: 'DocSera', item: SITE + '/' },
-		{ '@type': 'ListItem', position: 2, name, item: url },
+		...above.map((c, i) => ({ '@type': 'ListItem', position: i + 2, name: c.name, item: listingUrl(c.path) })),
+		{ '@type': 'ListItem', position: above.length + 2, name, item: url },
 	],
 });
 const publisher = { '@type': 'Organization', '@id': SITE + '/#organization', name: 'DocSera', alternateName: 'دوكسيرا', url: SITE + '/' };
@@ -221,7 +228,8 @@ export function doctorHead(d: Row, o: Options): Head {
 					potentialAction: bookable ? { '@type': 'ReserveAction', name: 'احجز موعداً', target: url } : undefined,
 				}),
 				{ '@type': 'ProfilePage', '@id': url, url, name: shown, inLanguage: 'ar', mainEntity: { '@id': url + '#provider' }, isPartOf: { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera' }, publisher },
-				breadcrumb(shown, url),
+				// The way up: his specialty, city and neighbourhood pages (only in the data — his page stays his).
+				breadcrumb(shown, url, listingsOf(d, o.listings || []).pop()?.crumbs || []),
 			],
 		},
 	};
@@ -416,18 +424,65 @@ export function teamsByCenter(links: Row[], doctors: Row[]): Map<string, Row[]> 
 	return out;
 }
 
+// ----- A listing page ------------------------------------------------------------------------
+const CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.500 6-6 6 6 6"/></svg>';
+
+function listingCard(d: Row, o: Options): string {
+	const name = doctorFullName(d) || 'طبيب', spec = doctorSpecialty(d), place = doctorPlace(d);
+	const where = [place.clinic, place.address].filter(Boolean).join(' · ');
+	const tag = doctorTags(d)[0]?.[1];
+	return `<a class="lc" href="/doctor/${esc(d.public_token)}">` +
+		`<img src="${esc(doctorPhotoUrl(o.api, d) || placeholderFor(d))}" alt="" width="64" height="64" loading="lazy" decoding="async">` +
+		`<span class="lc-t"><b>${esc(name)}</b>${spec ? `<span>${esc(spec)}</span>` : ''}${where ? `<small>${esc(where)}</small>` : ''}${tag ? `<em>${esc(tag)}</em>` : ''}</span>${CHEVRON}</a>`;
+}
+
+/** One listing page: its words, a card per doctor, and the pages around it. Never a count. */
+export function listingPage(shell: string, l: Listing, o: Options): string {
+	const p = new Page(shell);
+	const url = listingUrl(l.path);
+	const doctors = l.doctors.filter((d) => ID_RE.test(String(d.public_token || '')));
+	const link = (c: { name: string; path: string }) => `<a href="${esc(encodeURI(c.path))}">${esc(c.name)}</a>`;
+	writeHead(p, {
+		title: l.title, description: l.description, url, image: SITE + '/og-image.png', large: true, type: 'website',
+		ld: {
+			'@context': 'https://schema.org',
+			'@graph': [
+				tidy({
+					'@type': 'CollectionPage', '@id': url, url, name: l.h1, description: l.description, inLanguage: 'ar',
+					isPartOf: { '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'DocSera' }, publisher,
+					mainEntity: doctors.length ? {
+						'@type': 'ItemList',
+						itemListElement: doctors.map((d, i) => ({ '@type': 'ListItem', position: i + 1, url: doctorUrl(d.public_token), name: doctorFullName(d) || 'طبيب' })),
+					} : undefined,
+				}),
+				breadcrumb(l.crumbs[l.crumbs.length - 1].name, url, l.crumbs.slice(0, -1)),
+			],
+		},
+	});
+	p.attr('data-listing', 'data-kind', l.kind);
+	const last = l.crumbs.length - 1;
+	p.fill('data-crumbs', l.crumbs.map((c, i) => (i === last ? `<b aria-current="page">${esc(c.name)}</b>` : link(c))).join('<i aria-hidden="true">‹</i>'));
+	p.text('data-h1', l.h1).text('data-lead', l.lead);
+	if (doctors.length) p.show('data-list').fill('data-list', doctors.map((d) => listingCard(d, o)).join(''));
+	if (l.siblings.length) {
+		p.show('data-siblings').fill('data-siblings', l.siblings.map((g) => `<section><h2>${esc(g.heading)}</h2><ul>${g.links.map((x) => `<li>${link(x)}</li>`).join('')}</ul></section>`).join(''));
+	}
+	return p.html;
+}
+
 // ----- The sitemap of profiles --------------------------------------------------------------
 const day = (v: any) => {
 	const t = Date.parse(String(v ?? ''));
 	return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '';
 };
-export function profilesSitemap(doctors: Row[], centers: Row[]): string {
+export function profilesSitemap(doctors: Row[], centers: Row[], pages: Listing[] = []): string {
 	const url = (loc: string, mod: string) => `  <url><loc>${esc(loc)}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`;
 	return [
 		'<?xml version="1.0" encoding="UTF-8"?>',
 		'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
 		...doctors.map((d) => url(doctorUrl(d.public_token), day(d.last_updated))),
 		...centers.map((c) => url(centerUrl(c.id), day(c.updated_at))),
+		...pages.map((l) => url(listingUrl(l.path), '')),
 		'</urlset>',
 		'',
 	].join('\n');

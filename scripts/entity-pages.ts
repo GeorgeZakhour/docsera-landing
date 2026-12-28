@@ -1,4 +1,5 @@
-// Writes one HTML page per public doctor and centre, and their sitemap.
+// Writes one HTML page per public doctor and centre, the listing pages those doctors
+// support (/doctors/<specialty>/<city>/<neighbourhood>/), and their sitemap.
 //
 //   node entity-pages.mjs --shell-root <built site> --out <built site>/_gen
 //   node entity-pages.mjs --shell-root <built site> --check
@@ -20,10 +21,10 @@
 //
 // Bundled to one file by `npm run build:tools` (esbuild), so the runtime image needs
 // nothing but `node`.
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config/supabase-public.ts';
-import { ID_RE, centerPage, doctorPage, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
+import { ID_RE, centerPage, doctorPage, listingPage, listings, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes('--' + name);
@@ -80,6 +81,21 @@ async function prune(dir: string, keep: Set<string>): Promise<number> {
 	return gone;
 }
 
+/** Removes the listing pages no doctor supports any more, and the folders they leave empty. */
+async function pruneListings(dir: string, keep: Set<string>): Promise<number> {
+	let gone = 0;
+	for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+		if (entry.isDirectory()) gone += await pruneListings(path.join(dir, entry.name), keep);
+	}
+	if (!keep.has(dir)) {
+		const page = path.join(dir, 'index.html');
+		if (await readFile(page).then(() => true, () => false)) { await rm(page, { force: true }); gone++; }
+		// Only when nothing is left inside: a folder that still holds a page stays.
+		if ((await readdir(dir).catch(() => ['x'])).length === 0) await rmdir(dir).catch(() => {});
+	}
+	return gone;
+}
+
 // Fictional rows for --check: every section filled, so every edit is exercised.
 const CHECK_DOCTOR: Row = {
 	id: '00000000-0000-4000-8000-000000000001', public_token: 'check001', title: 'د.', first_name: 'اسم', middle_name: 'أوسط', last_name: 'للفحص',
@@ -104,17 +120,23 @@ async function main(): Promise<number> {
 		console.error('usage: entity-pages --shell-root <site> (--out <dir> | --check)');
 		return 2;
 	}
-	const [doctorShell, centerShell] = await Promise.all([
+	const [doctorShell, centerShell, listingShell] = await Promise.all([
 		readFile(path.join(shellRoot, 'doctor/index.html'), 'utf8'),
 		readFile(path.join(shellRoot, 'center/index.html'), 'utf8'),
+		readFile(path.join(shellRoot, 'doctors/index.html'), 'utf8'),
 	]);
-	const o = { api: publicApi };
+	const o: { api: string; listings?: ReturnType<typeof listings> } = { api: publicApi };
 
 	if (flag('check')) {
 		const d = doctorPage(doctorShell, CHECK_DOCTOR, o);
 		const c = centerPage(centerShell, CHECK_CENTER, [{ ...CHECK_DOCTOR, center_kind: 'member' }, { ...CHECK_DOCTOR, id: 'x2', public_token: 'check002' }], o);
 		centerPage(centerShell, { id: CHECK_CENTER.id, name: 'مركز' }, [], o);
 		doctorPage(doctorShell, { public_token: 'check003' }, o);
+		const checkDoctors = [CHECK_DOCTOR, { ...CHECK_DOCTOR, id: '00000000-0000-4000-8000-000000000002', public_token: 'check002', gender: 'أنثى', opening_hours: { fri: [{ from: '10:00', to: '13:00' }] } }];
+		const pages = listings(checkDoctors);
+		for (const l of pages) listingPage(listingShell, l, o);
+		doctorPage(doctorShell, CHECK_DOCTOR, { ...o, listings: pages });
+		if (pages.length < 6) throw new Error('check: the listing pages of the built-in rows are missing');
 		log(`check passed (doctor page ${d.length} bytes, centre page ${c.length} bytes)`);
 		return 0;
 	}
@@ -128,6 +150,8 @@ async function main(): Promise<number> {
 	const doctors = allDoctors.filter((d) => ID_RE.test(String(d.public_token || '')));
 	const centers = allCenters.filter((c) => ID_RE.test(String(c.id || '')) && c.is_active !== false);
 	const teams = teamsByCenter(links, doctors);
+	const pages = listings(doctors);
+	o.listings = pages;
 
 	await mkdir(path.join(out, 'doctor'), { recursive: true });
 	await mkdir(path.join(out, 'center'), { recursive: true });
@@ -147,17 +171,33 @@ async function main(): Promise<number> {
 	for (const d of doctors) await write('doctor', d.public_token, () => doctorPage(doctorShell, d, o));
 	for (const c of centers) await write('center', c.id, () => centerPage(centerShell, c, teams.get(String(c.id)) || [], o));
 
+	// The listing pages: /doctors/<specialty>/<city>/<neighbourhood>/index.html. A path is
+	// built from letters, digits and «-» only (listing-data.ts), so it stays under its folder.
+	const listingDirs = new Set<string>();
+	for (const l of pages) {
+		const dir = path.join(out, ...l.path.split('/').filter(Boolean));
+		listingDirs.add(dir);
+		try {
+			await mkdir(dir, { recursive: true });
+			if (await put(path.join(dir, 'index.html'), listingPage(listingShell, l, o))) changed++;
+		} catch (err) {
+			failed++;
+			console.error(`entity-pages: listing ${l.kind}: ${(err as Error).message}`);
+		}
+	}
+
 	// An empty answer where there were pages is far more likely a fault than every
 	// profile leaving at once: nothing is removed on it.
 	let removed = 0;
 	if (doctors.length) removed += await prune(path.join(out, 'doctor'), kept.doctor);
 	if (centers.length) removed += await prune(path.join(out, 'center'), kept.center);
+	if (doctors.length) removed += await pruneListings(path.join(out, 'doctors'), listingDirs);
 	if (doctors.length || centers.length) {
-		if (await put(path.join(out, 'sitemap-profiles.xml'), profilesSitemap(doctors, centers))) changed++;
+		if (await put(path.join(out, 'sitemap-profiles.xml'), profilesSitemap(doctors, centers, pages))) changed++;
 	}
 
 	if (changed || removed || failed || flag('verbose')) {
-		log(`${doctors.length} doctors, ${centers.length} centres: ${changed} written, ${removed} removed` + (failed ? `, ${failed} failed` : ''));
+		log(`${doctors.length} doctors, ${centers.length} centres, ${pages.length} listing pages: ${changed} written, ${removed} removed` + (failed ? `, ${failed} failed` : ''));
 	}
 	return failed ? 1 : 0;
 }
