@@ -113,7 +113,12 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 		const mark = (t: number) => { const k = chapterAt(scenes.map((s) => s[0]), t); items.forEach((b, i) => b.classList.toggle('on', i === k)); };
 		mark(start);
 
-		let player: any = null, asked = false;
+		let player: any = null, asked = false, hushed = false;
+		// The film carries its own text: YouTube's automatic captions start switched off. Once only, so a choice made in YouTube's own controls is not undone.
+		function hush() {
+			if (hushed || !player?.getOptions?.()?.includes('captions')) return;
+			hushed = true; player.setOption('captions', 'track', {});
+		}
 		function go(t: number) {
 			start = t; mark(t);
 			if (player?.seekTo) { player.seekTo(t, true); player.playVideo(); } else open();
@@ -126,7 +131,7 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 				const YT = (window as any).YT;
 				player = new YT.Player(box, {
 					width: '100%', height: '100%', videoId: r.yt, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: 'ar', start: Math.floor(start), origin: location.origin },
-					events: { onReady: (e: any) => { e.target.playVideo(); setInterval(() => player.getPlayerState?.() === 1 && mark(player.getCurrentTime()), 500); }, onError: () => show('gone') },
+					events: { onReady: (e: any) => { e.target.playVideo(); setInterval(() => player.getPlayerState?.() === 1 && mark(player.getCurrentTime()), 500); }, onApiChange: hush, onError: () => show('gone') },
 				});
 			};
 			const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => show('net'); document.head.append(s);

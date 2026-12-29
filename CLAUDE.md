@@ -363,3 +363,5 @@ npm test          # Unit tests for the Pro request form (node:test, Node 22.18+)
 - `/v/player/` (`src/pages/v/player.astro`): the YouTube player DocSera's own apps open inside themselves, moved with `window.acad(…)`. It is a
   contract with shipped apps: add commands and answers, never rename or remove one. Never draw anything over the video (YouTube's terms).
 - Both are `noindex` by header (nginx); `/v/player/` may be framed only by `*.docsera.app`.
+- YouTube shows its automatic captions by default, over the text the films already carry: both pages switch the track off with
+  `setOption('captions', 'track', {})` in `onApiChange`. `cc_load_policy` does not do it. Keep it when touching either player.
