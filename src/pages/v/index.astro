@@ -1,0 +1,195 @@
+---
+// /v/<code>-<token>: the answer a sales rep sends to a doctor — one guide video, opened at the second that answers him.
+//
+// One static shell for every link (nginx); scripts/entity-pages.ts writes each video's title and picture for the link's
+// preview card in WhatsApp. The page asks rpc_academy_open for the video: only a link that was really made gets one.
+// The YouTube frame is loaded on the first tap, so opening the page costs a picture, not a megabyte.
+import Layout from '../../layouts/Layout.astro';
+import ProBackdrop from '../../components/pro/ProBackdrop.astro';
+import ProHeader from '../../components/pro/ProHeader.astro';
+import ProFooter from '../../components/pro/ProFooter.astro';
+const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
+---
+
+<Layout title="فيديو من DocSera Pro" description="جواب سؤالك بالفيديو، من دليل DocSera Pro." canonical={false} appBanner="none" appBar={false}>
+	<ProBackdrop />
+	<ProHeader />
+
+	<main class="vp">
+		<div class="note" data-v-wait><i></i><i></i><i></i><p data-v-wait-text>جارٍ فتح الفيديو…</p></div>
+
+		<div class="note" data-v-gone hidden>
+			<h1>هذا الفيديو غير متاح</h1>
+			<p>قد يكون الرابط ناقصاً، أو أن الفيديو استُبدل بآخر. اطلب من مندوب DocSera رابطاً جديداً.</p>
+			<a class="btn" href="/pro">تعرّف على DocSera Pro</a>
+		</div>
+
+		<div class="note" data-v-net hidden>
+			<h1>تعذّر فتح الفيديو</h1>
+			<p>تحقّق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
+			<button type="button" class="btn" data-v-again>إعادة المحاولة</button>
+		</div>
+
+		<article data-v-page hidden>
+			<div class="film">
+				<div class="screen" data-v-screen>
+					<button type="button" data-v-play aria-label="تشغيل الفيديو">
+						<img data-v-poster alt="" width="640" height="360" />
+						<span class="pl"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={play} /></span>
+					</button>
+				</div>
+				<div class="tx">
+					<h1 data-v-title></h1>
+					<p data-v-blurb></p>
+					<p class="at" data-v-at hidden>يبدأ عند الجواب، من <b class="ltr" data-v-at-t></b> <button type="button" data-v-zero>شاهده من البداية</button></p>
+				</div>
+			</div>
+			<aside class="ch" data-v-chapters hidden>
+				<h2>في هذا الفيديو</h2>
+				<ol data-v-list></ol>
+			</aside>
+			<ul class="pts" data-v-points hidden></ul>
+			<section class="end">
+				<h2>جرّبه في عيادتك</h2>
+				<p>تجربة مجانية، دون دفع مسبق. وفريقنا يساعدك في تجهيز ملفك.</p>
+				<a class="btn" href="/pro/join">ابدأ تجربتك المجانية</a>
+			</section>
+		</article>
+	</main>
+	<ProFooter />
+</Layout>
+
+<script>
+	import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../../scripts/reach';
+	import { YT_ID, chapterAt, clock, frameStyle, picture, videoPath } from '../../scripts/site/academy';
+
+	const $ = <T extends HTMLElement = HTMLElement>(m: string) => document.querySelector<T>(`[data-v-${m}]`)!;
+	const show = (m: string) => ['wait', 'gone', 'net', 'page'].forEach((x) => { $(x).hidden = x !== m; });
+	const at = videoPath(location.pathname);
+
+	async function ask(tries = 0): Promise<void> {
+		if (!at) return show('gone');
+		show('wait');
+		let r: any;
+		try {
+			const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/rpc_academy_open`, {
+				method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+				body: JSON.stringify({ p_code: at.code, p_token: at.token }), signal: AbortSignal.timeout(20000),
+			});
+			if (!res.ok) throw new Error(String(res.status));
+			r = await res.json();
+		} catch { return show('net'); }
+		if (r.status === 'ok' && YT_ID.test(r.yt || '')) return draw(r);
+		// The rep's phone tells the server about the link a moment after sending it.
+		if (r.status === 'not_yet' && tries < 6) { await new Promise((ok) => setTimeout(ok, 2500)); return ask(tries + 1); }
+		show('gone');
+	}
+
+	function draw(r: any) {
+		show('page');
+		document.title = `${r.title} | DocSera Pro`;
+		$('title').textContent = r.title;
+		$('blurb').textContent = r.blurb || '';
+		const poster = picture(SUPABASE_URL, r.thumb) || `https://i.ytimg.com/vi/${r.yt}/hqdefault.jpg`;
+		$<HTMLImageElement>('poster').src = poster;
+		let start = Math.max(0, Number(r.start) || 0);
+		$('at').hidden = start < 3;
+		$('at-t').textContent = clock(start);
+
+		const scenes: [number, string][] = Array.isArray(r.scenes) && r.timing_ok ? r.scenes.filter((s: any) => Array.isArray(s) && typeof s[0] === 'number') : [];
+		const sheet = picture(SUPABASE_URL, r.frames), list = $('list');
+		const items = scenes.map(([t, text], i) => {
+			const li = document.createElement('li'), b = document.createElement('button'), tx = document.createElement('span'), tm = document.createElement('time');
+			b.type = 'button';
+			if (sheet) { const f = document.createElement('span'), im = document.createElement('i'); f.className = 'fr'; im.setAttribute('style', frameStyle(sheet, i, scenes.length)); f.append(im); b.append(f); }
+			tm.className = 'ltr'; tm.textContent = clock(t); tx.textContent = text; tx.prepend(tm);
+			b.append(tx); b.addEventListener('click', () => go(t)); li.append(b); list.append(li);
+			return b;
+		});
+		$('chapters').hidden = !items.length;
+		const points = Array.isArray(r.points) ? r.points : [];
+		$('points').hidden = !!items.length || !points.length;
+		points.forEach((p: string) => { const li = document.createElement('li'); li.textContent = p; $('points').append(li); });
+		const mark = (t: number) => { const k = chapterAt(scenes.map((s) => s[0]), t); items.forEach((b, i) => b.classList.toggle('on', i === k)); };
+		mark(start);
+
+		let player: any = null, asked = false;
+		function go(t: number) {
+			start = t; mark(t);
+			if (player?.seekTo) { player.seekTo(t, true); player.playVideo(); } else open();
+			if (innerWidth < 900) $('screen').scrollIntoView({ block: 'center', behavior: 'smooth' });
+		}
+		function open() {
+			if (asked) return; asked = true;
+			const box = document.createElement('div'); $('screen').replaceChildren(box);
+			(window as any).onYouTubeIframeAPIReady = () => {
+				const YT = (window as any).YT;
+				player = new YT.Player(box, {
+					width: '100%', height: '100%', videoId: r.yt, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: 'ar', start: Math.floor(start), origin: location.origin },
+					events: { onReady: (e: any) => { e.target.playVideo(); setInterval(() => player.getPlayerState?.() === 1 && mark(player.getCurrentTime()), 500); }, onError: () => show('gone') },
+				});
+			};
+			const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => show('net'); document.head.append(s);
+		}
+		$('play').addEventListener('click', open);
+		$('zero').addEventListener('click', () => { $('at').hidden = true; go(0); });
+	}
+	$('again').addEventListener('click', () => ask());
+	ask();
+</script>
+
+<style>
+	:global(html) { background: #0A1218; }
+	:global(body) { background: transparent; }
+	.vp { position: relative; z-index: 1; width: min(1240px, calc(100% - 32px)); min-height: 74vh; margin: 0 auto; padding: 92px 0 56px; color: #E8EEF0; }
+	.vp [hidden] { display: none !important; }
+	.ltr { direction: ltr; unicode-bidi: isolate; font-variant-numeric: tabular-nums; }
+	.note { max-width: 30em; margin: 16vh auto 0; text-align: center; }
+	.note h1 { font-size: 1.7rem; font-weight: 800; margin: 0 0 8px; }
+	.note p { color: #B4C7CC; font-size: 1.05rem; line-height: 1.8; margin: 0 0 22px; }
+	.note i { display: inline-block; width: 9px; height: 9px; margin: 0 3px 16px; background: #7DD3D4; border-radius: 50%; animation: b 1s infinite alternate; }
+	.note i:nth-of-type(2) { animation-delay: .2s; } .note i:nth-of-type(3) { animation-delay: .4s; }
+	@keyframes b { to { opacity: .2; transform: translateY(-5px); } }
+	.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 26px; color: #04181C; font: inherit; font-size: 1.05rem; font-weight: 800; text-decoration: none; background: linear-gradient(180deg, #7DD3D4, #00B5B7); border: 0; border-radius: 15px; cursor: pointer; }
+	.vp :is(a, button):focus-visible { outline: 2px solid #7DD3D4; outline-offset: 3px; }
+
+	article { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(290px, 1fr); gap: 26px; align-items: start; }
+	.screen { position: relative; aspect-ratio: 16 / 9; overflow: hidden; background: #04090C; border-radius: 22px; box-shadow: 0 40px 90px -40px #000, 0 0 0 1px rgba(255, 255, 255, .09); }
+	.screen > button { position: absolute; inset: 0; width: 100%; padding: 0; background: none; border: 0; cursor: pointer; }
+	.screen img { width: 100%; height: 100%; object-fit: cover; }
+	.screen :global(iframe) { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+	/* in the corner: the middle of our own thumbnails is their title */
+	.pl { position: absolute; bottom: 7%; right: 4%; display: grid; place-items: center; width: 84px; height: 84px; background: #fff; border-radius: 50%; box-shadow: 0 18px 44px -12px #000; transition: transform .2s; }
+	.pl svg { width: 38px; height: 38px; fill: #062A2D; }
+	.screen > button:hover .pl { transform: scale(1.07); }
+	.tx h1 { margin: 20px 0 4px; font-size: clamp(1.5rem, 2.6vw, 2.1rem); font-weight: 800; line-height: 1.45; }
+	.tx p { margin: 0; color: #B4C7CC; font-size: 1.08rem; line-height: 1.8; }
+	.tx .at { margin-top: 12px; color: #E8EEF0; }
+	.at b { color: #7DD3D4; }
+	.at button { margin-inline-start: 10px; min-height: 40px; padding: 0 14px; color: #DCE9EB; font: inherit; font-size: .95rem; font-weight: 700; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); border-radius: 999px; cursor: pointer; }
+
+	.ch { max-height: min(640px, 78vh); overflow: auto; padding: 16px 10px; background: rgba(18, 30, 38, .82); border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .22) transparent; }
+	.ch h2 { margin: 0 8px 10px; font-size: 1.12rem; font-weight: 800; }
+	.ch ol { list-style: none; margin: 0; padding: 0; }
+	.ch :global(li button) { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; padding: 8px; color: #B4C7CC; font: inherit; font-size: .96rem; line-height: 1.65; text-align: start; background: none; border: 0; border-radius: 14px; cursor: pointer; }
+	.ch :global(li button > span:last-child) { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+	.ch :global(li button:hover) { background: rgba(255, 255, 255, .05); }
+	.ch :global(li button.on) { color: #fff; background: rgba(0, 181, 183, .16); }
+	.ch :global(time) { display: block; width: fit-content; color: #7DD3D4; font-size: .86rem; font-weight: 700; }
+	.ch :global(.fr) { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #07141A; border-radius: 10px; }
+	.ch :global(.fr i) { position: absolute; left: -5.25%; top: -12.75%; width: 150%; height: 150%; background-repeat: no-repeat; }
+	.pts { display: grid; gap: 8px; margin: 0; padding: 18px; list-style: none; color: #C9D8DB; background: rgba(18, 30, 38, .82); border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; }
+	.end { grid-column: 1 / -1; display: grid; justify-items: center; padding: 40px 20px; text-align: center; background: rgba(0, 181, 183, .1); border: 1px solid rgba(125, 211, 212, .2); border-radius: 26px; }
+	.end h2 { margin: 0; font-size: 1.6rem; font-weight: 800; }
+	.end p { margin: 6px 0 20px; color: #B4C7CC; font-size: 1.05rem; }
+	@media (max-width: 899px) {
+		.vp { padding-top: 78px; }
+		article { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+		.film { margin-inline: -16px; }
+		.screen { border-radius: 0; }
+		.tx { padding-inline: 16px; }
+		.pl { width: 68px; height: 68px; }
+		.ch { max-height: none; }
+	}
+	@media (prefers-reduced-motion: reduce) { .note i { animation: none; } .pl { transition: none; } }
+</style>

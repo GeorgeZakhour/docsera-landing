@@ -24,6 +24,7 @@ import {
 import { listings, listingsOf, type Listing } from './site/listing-data.ts';
 import { parseSocialLinks, socialLogosIn, socialTiles } from './site/social-links.ts';
 import { doctorIntro, doctorSpokenNames } from './site/spoken-name.ts';
+import { picture } from './site/academy.ts';
 
 export { listings, listingsOf, type Listing };
 
@@ -526,6 +527,18 @@ const day = (v: any) => {
 	const t = Date.parse(String(v ?? ''));
 	return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : '';
 };
+/** One guide video that may be sent to a doctor (/v/<code>-<token>): the shell with its title and picture, for the link's card. */
+export const VIDEO_CODE_RE = /^[A-Za-z0-9]{6}$/;
+export function videoPage(shell: string, v: Row, o: Options): string {
+	if (!VIDEO_CODE_RE.test(String(v.code || ''))) throw new Error('video row without a usable code');
+	const p = new Page(shell), title = `${oneLine(String(v.title || 'فيديو'))} | DocSera Pro`;
+	writeHead(p, {
+		title, description: cut(oneLine(String(v.blurb || 'جواب سؤالك بالفيديو، من دليل DocSera Pro.')), 200), url: `${SITE}/v/${v.code}`,
+		image: picture(o.api, v.thumb) || SITE + '/og-image.png', large: false, type: 'video.other', ld: { '@context': 'https://schema.org', '@type': 'WebPage', name: title },
+	});
+	return p.html;
+}
+
 export function profilesSitemap(doctors: Row[], centers: Row[], pages: Listing[] = []): string {
 	const url = (loc: string, mod: string) => `  <url><loc>${esc(loc)}</loc>${mod ? `<lastmod>${mod}</lastmod>` : ''}</url>`;
 	return [

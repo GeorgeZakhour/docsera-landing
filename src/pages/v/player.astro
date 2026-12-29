@@ -1,0 +1,95 @@
+---
+// The one YouTube player of DocSera's own apps: DocSera-Admin's academy opens this page inside itself and moves it with
+// window.acad(command, …); it answers with JSON messages (channel `Academy` in the app, postMessage in a browser).
+// Contract: DocSera-Admin docs/superpowers/specs/2026-12-29-academy-design.md. Nothing is ever drawn over the video.
+//   ?id=<video>&t=<second>&go=1
+//   commands  load(id, second, play) · play · pause · seek(second) · rate(x) · list(playlist) · info(id)
+//   answers   ready · state{s} · t{t,d} · error{c} · list{ids} · info{id,title,thumb}
+---
+<!doctype html>
+<html lang="ar" dir="rtl">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>DocSera</title>
+		<link rel="preconnect" href="https://www.youtube.com" />
+		<style is:inline>
+			html, body { margin: 0; height: 100%; background: #04090C; overflow: hidden; }
+			#p, iframe { display: block; width: 100%; height: 100%; border: 0; }
+		</style>
+	</head>
+	<body>
+		<div id="p"></div>
+		<script is:inline>
+			(function () {
+				var q = new URLSearchParams(location.search), P = null, ready = false, wait = [], listing = false;
+				var framed = window.parent !== window;
+				function out(m) {
+					m.acad = 1;
+					var s = JSON.stringify(m);
+					if (window.Academy && window.Academy.postMessage) window.Academy.postMessage(s);
+					else if (framed) window.parent.postMessage(s, '*');
+				}
+				var isId = function (v) { return /^[A-Za-z0-9_-]{11}$/.test(v || ''); };
+				var sec = function (v) { v = Number(v); return isFinite(v) && v > 0 ? v : 0; };
+				var DO = {
+					load: function (id, t, go) { if (!isId(id)) return; listing = false; P[go ? 'loadVideoById' : 'cueVideoById']({ videoId: id, startSeconds: sec(t) }); },
+					play: function () { P.playVideo(); },
+					pause: function () { P.pauseVideo(); },
+					seek: function (t) { P.seekTo(sec(t), true); tell(); },
+					rate: function (r) { P.setPlaybackRate(Number(r) || 1); },
+					list: function (id) { if (!/^[A-Za-z0-9_-]{10,64}$/.test(id || '')) return out({ e: 'list', ids: [] }); listing = true; P.cuePlaylist({ listType: 'playlist', list: id }); },
+				};
+				// A title needs no player: YouTube answers it for any video whose link one has, unlisted ones too.
+				function info(id) {
+					if (!isId(id)) return out({ e: 'info', id: id, title: null });
+					fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + id))
+						.then(function (r) { if (!r.ok) throw r.status; return r.json(); })
+						.then(function (j) { out({ e: 'info', id: id, title: String(j.title || '').slice(0, 200) }); })
+						.catch(function (c) { out({ e: 'info', id: id, title: null, c: typeof c === 'number' ? c : 0 }); });
+				}
+				window.acad = function (c, a, b, d) {
+					if (c === 'info') return info(a);
+					if (!DO[c]) return;
+					if (!ready) return void wait.push([c, a, b, d]);
+					try { DO[c](a, b, d); } catch (e) { /* the player was not in a state for it */ }
+				};
+				if (framed) window.addEventListener('message', function (e) {
+					if (e.source !== window.parent || typeof e.data !== 'string' || e.data.indexOf('{"acad"') !== 0) return;
+					try { var m = JSON.parse(e.data).acad; window.acad(m[0], m[1], m[2], m[3]); } catch (x) { /* not ours */ }
+				});
+				function tell() {
+					if (!ready || listing) return;
+					var t = P.getCurrentTime && P.getCurrentTime(), d = P.getDuration && P.getDuration();
+					if (typeof t === 'number') out({ e: 't', t: Math.round(t * 100) / 100, d: Math.round((d || 0) * 10) / 10 });
+				}
+				var beat = 0;
+				window.onYouTubeIframeAPIReady = function () {
+					var id = q.get('id');
+					P = new YT.Player('p', {
+						width: '100%', height: '100%', videoId: isId(id) ? id : undefined,
+						playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, hl: 'ar', start: Math.floor(sec(q.get('t'))), autoplay: q.get('go') === '1' ? 1 : 0, origin: location.origin },
+						events: {
+							onReady: function () { ready = true; out({ e: 'ready' }); tell(); wait.splice(0).forEach(function (x) { window.acad.apply(null, x); }); },
+							onStateChange: function (x) {
+								if (listing) {
+									var ids = P.getPlaylist && P.getPlaylist();
+									if (ids && ids.length) { listing = false; out({ e: 'list', ids: ids }); }
+									return;
+								}
+								out({ e: 'state', s: x.data }); tell();
+								clearInterval(beat); if (x.data === 1) beat = setInterval(tell, 250);
+							},
+							onError: function (x) { if (listing) { listing = false; out({ e: 'list', ids: [] }); } else out({ e: 'error', c: x.data }); },
+						},
+					});
+				};
+				var s = document.createElement('script');
+				s.src = 'https://www.youtube.com/iframe_api';
+				s.onerror = function () { out({ e: 'error', c: 0 }); };
+				document.head.appendChild(s);
+			})();
+		</script>
+	</body>
+</html>

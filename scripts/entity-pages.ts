@@ -25,7 +25,7 @@ import { mkdir, readFile, readdir, rename, rm, rmdir, writeFile } from 'node:fs/
 import path from 'node:path';
 import { DEFAULT_SUPABASE_URL, SUPABASE_ANON_KEY } from '../src/config/supabase-public.ts';
 import { INDEXNOW_ENDPOINT, announceBody } from '../src/scripts/site/announce.ts';
-import { ID_RE, centerPage, centerUrl, doctorPage, doctorUrl, listingPage, listingUrl, listings, profilesSitemap, teamsByCenter, type Row } from '../src/scripts/entity-pages.ts';
+import { ID_RE, centerPage, centerUrl, doctorPage, doctorUrl, listingPage, listingUrl, listings, profilesSitemap, teamsByCenter, videoPage, VIDEO_CODE_RE, type Row } from '../src/scripts/entity-pages.ts';
 import { SOCIAL_NETWORKS } from '../src/scripts/site/social-links.ts';
 
 const args = process.argv.slice(2);
@@ -132,10 +132,11 @@ async function main(): Promise<number> {
 		console.error('usage: entity-pages --shell-root <site> (--out <dir> | --check)');
 		return 2;
 	}
-	const [doctorShell, centerShell, listingShell] = await Promise.all([
+	const [doctorShell, centerShell, listingShell, videoShell] = await Promise.all([
 		readFile(path.join(shellRoot, 'doctor/index.html'), 'utf8'),
 		readFile(path.join(shellRoot, 'center/index.html'), 'utf8'),
 		readFile(path.join(shellRoot, 'doctors/index.html'), 'utf8'),
+		readFile(path.join(shellRoot, 'v/index.html'), 'utf8'),
 	]);
 	const o: { api: string; listings?: ReturnType<typeof listings> } = { api: publicApi };
 
@@ -144,6 +145,7 @@ async function main(): Promise<number> {
 		const c = centerPage(centerShell, CHECK_CENTER, [{ ...CHECK_DOCTOR, center_kind: 'member' }, { ...CHECK_DOCTOR, id: 'x2', public_token: 'check002' }], o);
 		centerPage(centerShell, { id: CHECK_CENTER.id, name: 'مركز' }, [], o);
 		doctorPage(doctorShell, { public_token: 'check003' }, o);
+		videoPage(videoShell, { code: 'check1', title: 'فيديو الفحص', blurb: 'للفحص', thumb: 't/1-0a.jpg' }, o);
 		const checkDoctors = [CHECK_DOCTOR, { ...CHECK_DOCTOR, id: '00000000-0000-4000-8000-000000000002', public_token: 'check002', gender: 'أنثى', opening_hours: { fri: [{ from: '10:00', to: '13:00' }] }, faqs: { 'سؤال ثالث للفحص؟': 'جواب للفحص. '.repeat(5) } }];
 		const pages = listings(checkDoctors);
 		for (const l of pages) listingPage(listingShell, l, o);
@@ -200,6 +202,21 @@ async function main(): Promise<number> {
 			failed++;
 			console.error(`entity-pages: listing ${l.kind}: ${(err as Error).message}`);
 		}
+	}
+
+	// The guide videos that may be sent to a doctor: /v/<code>.html. Best effort: without them the shell answers.
+	try {
+		const res = await fetch(`${api}/rest/v1/rpc/rpc_academy_cards`, {
+			method: 'POST', headers: { apikey: SUPABASE_ANON_KEY, Authorization: 'Bearer ' + SUPABASE_ANON_KEY, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(20_000),
+		});
+		if (!res.ok) throw new Error('HTTP ' + res.status);
+		const videos = ((await res.json()) as Row[]).filter((v) => VIDEO_CODE_RE.test(String(v.code || '')));
+		const dir = path.join(out, 'v');
+		await mkdir(dir, { recursive: true });
+		for (const v of videos) if (await put(path.join(dir, v.code + '.html'), videoPage(videoShell, v, o))) changed++;
+		if (videos.length) await prune(dir, new Set(videos.map((v) => v.code + '.html')));
+	} catch (err) {
+		log(`videos: ${(err as Error).message}`);
 	}
 
 	// An empty answer where there were pages is far more likely a fault than every

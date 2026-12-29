@@ -354,3 +354,12 @@ npm test          # Unit tests for the Pro request form (node:test, Node 22.18+)
 - All styling is scoped CSS or global CSS variables — no CSS framework
 - Brand colors and fonts must stay consistent with DocSera apps (`#009092` teal, Cairo/Montserrat)
 - WebP-optimized images in `public/images/`
+
+## Guide videos sent to doctors: `/v/` (2026-12-29, DocSera-Pro doc 202)
+
+- `/v/<code>-<token>` (`src/pages/v/index.astro`): one guide video, opened at the second that answers the doctor. A rep makes the link in
+  DocSera-Admin («الأكاديمية»); the page asks `rpc_academy_open`, which gives a video only against a link that was made. `scripts/entity-pages.ts`
+  writes `/_gen/v/<code>.html` for the link's card (title, picture) from `rpc_academy_cards`; a YouTube id is never in either.
+- `/v/player/` (`src/pages/v/player.astro`): the YouTube player DocSera's own apps open inside themselves, moved with `window.acad(…)`. It is a
+  contract with shipped apps: add commands and answers, never rename or remove one. Never draw anything over the video (YouTube's terms).
+- Both are `noindex` by header (nginx); `/v/player/` may be framed only by `*.docsera.app`.
