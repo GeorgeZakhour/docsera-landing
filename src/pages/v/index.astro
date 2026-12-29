@@ -134,7 +134,8 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 		$('play').addEventListener('click', open);
 		$('zero').addEventListener('click', () => { $('at').hidden = true; go(0); });
 	}
-	$('again').addEventListener('click', () => ask());
+	// from the beginning: the page may have failed before or after its player was made
+	$('again').addEventListener('click', () => location.reload());
 	ask();
 </script>
 

@@ -2,7 +2,7 @@
 // The one YouTube player of DocSera's own apps: DocSera-Admin's academy opens this page inside itself and moves it with
 // window.acad(command, …); it answers with JSON messages (channel `Academy` in the app, postMessage in a browser).
 // Contract: DocSera-Admin docs/superpowers/specs/2026-12-29-academy-design.md. Nothing is ever drawn over the video.
-//   ?id=<video>&t=<second>&go=1
+//   ?id=<video>&t=<second>&go=1&k=<name of this frame, echoed in every answer: two frames of one app do not hear each other>
 //   commands  load(id, second, play) · play · pause · seek(second) · rate(x) · list(playlist) · info(id)
 //   answers   ready · state{s} · t{t,d} · error{c} · list{ids} · info{id,title,thumb}
 ---
@@ -25,8 +25,10 @@
 			(function () {
 				var q = new URLSearchParams(location.search), P = null, ready = false, wait = [], listing = false;
 				var framed = window.parent !== window;
+				var k = /^[A-Za-z0-9_-]{1,60}$/.test(q.get('k') || '') ? q.get('k') : null;
 				function out(m) {
 					m.acad = 1;
+					if (k) m.k = k;
 					var s = JSON.stringify(m);
 					if (window.Academy && window.Academy.postMessage) window.Academy.postMessage(s);
 					else if (framed) window.parent.postMessage(s, '*');
