@@ -74,7 +74,7 @@ export function searchNoun(specialtyKey: unknown, specialty: unknown): string {
 }
 
 /** «دكتور …» → «دكتورة …», for the page of women doctors. */
-const feminine = (noun: string) => noun
+export const feminine = (noun: string) => noun
 	.replace(/^دكتور(?=\s)/, 'دكتورة').replace(/^طبيب(?=\s)/, 'طبيبة').replace(/^معالج(?=\s)/, 'معالجة').replace(/^أخصائي(?=\s)/, 'أخصائية');
 
 const isWoman = (d: Row) => /^(أنثى|انثى|female|f)$/i.test(text(d.gender));

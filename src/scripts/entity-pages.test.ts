@@ -23,7 +23,7 @@ const DOCTOR_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="doctor" hidde
 	'<img data-doctor-image alt=""><i data-doctor-tick hidden></i><h2 data-doctor-name></h2><p dir="ltr" lang="en" data-doctor-latin hidden><span data-doctor-latin-t></span></p><p data-doctor-specialty></p>' +
 	'<p data-doctor-card-place hidden><span data-doctor-card-place-t></span></p><b data-cd-back-name></b></div>' +
 	`<article data-sec="place" hidden><b data-doctor-clinic></b><span data-doctor-address-text></span></article>${SHARED}` +
-	`<article data-sec="prices" hidden><dl data-prices></dl></article><article data-sec="faqs" hidden><div data-faqs></div></article></div>${MSGS}</body></html>`;
+	`<article data-sec="prices" hidden><dl data-prices></dl></article><article data-sec="faqs" hidden><div data-faqs></div></article><p data-intro hidden></p></div>${MSGS}</body></html>`;
 const CENTER_SHELL = `<html>${HEAD}<body>${STATES}<div data-state="center" hidden><h1><span data-hx-lead>x</span><b data-hx-name>x</b></h1><p data-hx-sub></p>` +
 	'<span data-book-label>x</span><h2 data-end-title>x</h2><div class="cd is-loading"><img data-center-image alt=""><span data-center-type></span>' +
 	'<h2 data-center-name></h2><p data-center-card-place hidden><span data-center-card-place-t></span></p><b data-cd-back-name></b></div>' +
@@ -364,7 +364,7 @@ test('a doctor with a Latin name: under his name, in the title, the descriptions
 		assert.equal(metaOf(html, key).split(shown).length, 2, key + ' names it once');
 	}
 	const graph = ldOf(html);
-	assert.equal(graph[0].alternateName, "Sami O'Brien");
+	assert.equal(graph[0].alternateName[0], "Sami O'Brien", 'the Latin name comes first');
 	assert.equal(graph[0].name, 'د. سامي النجار');
 	assert.equal(embedded(html).doctor.name_latin, "Sami O'Brien");
 	// The centre's team cards neither draw nor carry it.
@@ -382,7 +382,33 @@ test('no Latin name, an invalid one or no column at all: the page is as without 
 		assert.equal(embedded(html).doctor.name_latin, null);
 		assert.equal(html.replace(',"name_latin":null', ''), without, String(name_latin));
 	}
-	assert.equal(ldOf(without)[0].alternateName, undefined);
+	assert.ok(ldOf(without)[0].alternateName.every((n: string) => !/[A-Za-z]/.test(n)), 'only his Arabic forms');
+});
+
+test('his name as patients write it: once in a sentence on the page, and in the data', () => {
+	// «د. أحمد سرّي العالول» is searched as «الطبيب أحمد العالول» — no father's name, the whole word.
+	const row = { ...doctor, first_name: 'أحمد', middle_name: 'سرّي', last_name: 'العالول', contact_phones: [{ city_code: '011', number: '4412345' }] };
+	const html = doctorPage(DOCTOR_SHELL, row, o);
+	assert.ok(html.includes('<p data-intro>الدكتور أحمد العالول، طبيب أسنان في دمشق. في هذه الصفحة عيادة الطبيب أحمد العالول: رقمها، عنوانها، ساعات عملها، وحجز موعد.</p>'));
+	assert.deepEqual(ldOf(html)[0].alternateName, ['الدكتور أحمد العالول', 'الطبيب أحمد العالول', 'دكتور أحمد العالول', 'أحمد العالول', 'أحمد سرّي العالول', 'أحمد سري العالول']);
+	assert.equal(ldOf(html)[0].name, 'د. أحمد سرّي العالول');
+	assert.match(html, /<title>د\. أحمد سرّي العالول — طب الأسنان، دمشق \| DocSera<\/title>/, 'the title is unchanged');
+
+	const woman = doctorPage(DOCTOR_SHELL, { ...doctor, first_name: 'ريتا', last_name: 'خياطة', gender: 'أنثى' }, o);
+	assert.ok(woman.includes('<p data-intro>الدكتورة ريتا خياطة، طبيبة أسنان في دمشق. في هذه الصفحة عيادة الطبيبة ريتا خياطة: '));
+	assert.deepEqual(ldOf(woman)[0].alternateName.slice(0, 2), ['الدكتورة ريتا خياطة', 'الطبيبة ريتا خياطة']);
+
+	// Not a physician title, or no stated gender: never called a doctor, never a gendered word.
+	for (const change of [{ title: 'أ.' }, { gender: null }]) {
+		const page = doctorPage(DOCTOR_SHELL, { ...doctor, ...change }, o);
+		assert.ok(!/الدكتور|الطبيب|دكتور /.test(page.match(/<p data-intro>([^<]*)<\/p>/)![1]), JSON.stringify(change));
+		assert.ok(ldOf(page)[0].alternateName.every((n: string) => !/دكتور|طبيب/.test(n)), JSON.stringify(change));
+	}
+	// A row without a first or a family name: no sentence, nothing invented.
+	assert.match(doctorPage(DOCTOR_SHELL, { public_token: 'T1' }, o), /<p data-intro hidden><\/p>/);
+	// Escaped like every other word of the row.
+	const evil = doctorPage(DOCTOR_SHELL, { ...doctor, last_name: '<script>x</script>' }, o);
+	assert.ok(!evil.match(/<p data-intro>[^<]*<script>/));
 });
 
 test('a doctor with no name of his own gets no Latin name after «طبيب»', () => {

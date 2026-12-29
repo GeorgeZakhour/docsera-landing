@@ -173,6 +173,15 @@ could be indexed. `/pro` and `/pro/day` declared the home page too.
   and the constant change together (a test and `verify.yml` hold them equal). Google does not take
   part: it reads the sitemaps.
 
+### The doctor's name as patients write it (2026-12-29)
+
+A doctor's page shows the name he registered («د. أحمد سرّي العالول»: short title, father's name). Patients search «الطبيب أحمد العالول» / «الدكتور أحمد العالول». The founder found that the first form did not return the page while the second did: «الطبيب» never stood next to the name. `src/scripts/site/spoken-name.ts` is the one place for these forms:
+
+- `doctorIntro(d)` — two plain sentences at the end of the details (`<p class="intro" data-intro>`, written by the generator only): «الدكتور أحمد العالول، طبيب أسنان في دمشق. في هذه الصفحة عيادة الطبيب أحمد العالول: رقمها، عنوانها، …». It lists only what the page really has.
+- `doctorSpokenNames(d)` — the same forms in the JSON-LD `alternateName` (after the Latin name, which stays first).
+- «الدكتور» / «الطبيب» only for a physician title AND a stated gender. A specialist whose title is not «د.» is never called a doctor; a row without a gender gets no gendered word. Never add a form the row does not support, never a hidden block of name variants (keyword stuffing): one readable sentence.
+- The `<title>` and the meta description are unchanged by this.
+
 ## Pro request form (`/pro/join`)
 
 The two main buttons on `/pro` open a three-step form instead of WhatsApp. A sent request

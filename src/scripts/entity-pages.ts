@@ -23,6 +23,7 @@ import {
 } from './site/profile-data.ts';
 import { listings, listingsOf, type Listing } from './site/listing-data.ts';
 import { parseSocialLinks, socialLogosIn, socialTiles } from './site/social-links.ts';
+import { doctorIntro, doctorSpokenNames } from './site/spoken-name.ts';
 
 export { listings, listingsOf, type Listing };
 
@@ -217,7 +218,8 @@ export function doctorHead(d: Row, o: Options): Head {
 					'@type': isDental(d) ? 'Dentist' : isPhysician(d) ? 'Physician' : 'MedicalBusiness',
 					'@id': url + '#provider',
 					name: shown,
-					alternateName: (full && doctorLatinName(d)) || undefined,
+					// His Latin name, and his name as patients write it («الطبيب أحمد العالول»).
+					alternateName: full ? [doctorLatinName(d), ...doctorSpokenNames(d)].filter(Boolean) : undefined,
 					url,
 					image: photo || undefined,
 					description: bio ? cut(bio, 300) : description,
@@ -334,6 +336,8 @@ export function doctorPage(shell: string, d: Row, o: Options): string {
 	writeShared(p, d, d.profile_description, d.opening_hours, { langs: true });
 	writePrices(p, priceItems(d.pricing));
 	writeFaqs(p, faqItems(d.faqs));
+	const intro = doctorIntro(d);
+	if (intro) p.text('data-intro', intro).show('data-intro');
 	embed(p, { doctor: pick(d, DOCTOR_FIELDS) });
 	return p.html;
 }
