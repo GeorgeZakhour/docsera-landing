@@ -1,8 +1,9 @@
 ---
-// /v/<code>-<token>: the answer a sales rep sends to a doctor — one guide video, opened at the second that answers him.
+// /v/<code>-<token>: the answer a sales rep sends to a doctor — one guide video, opened at the second that answers him,
+// or a whole list (a topic, or «كل الفيديوهات»): one player, the films beside it, and the phone remembers where he stopped.
 //
-// One static shell for every link (nginx); scripts/entity-pages.ts writes each video's title and picture for the link's
-// preview card in WhatsApp. The page asks rpc_academy_open for the video: only a link that was really made gets one.
+// One static shell for every link (nginx); scripts/entity-pages.ts writes each one's title and picture for the link's
+// preview card in WhatsApp. The page asks rpc_academy_open: only a link that was really made gets one.
 // The YouTube frame is loaded on the first tap, so opening the page costs a picture, not a megabyte.
 import Layout from '../../layouts/Layout.astro';
 import ProBackdrop from '../../components/pro/ProBackdrop.astro';
@@ -16,21 +17,26 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 	<ProHeader />
 
 	<main class="vp">
-		<div class="note" data-v-wait><i></i><i></i><i></i><p data-v-wait-text>جارٍ فتح الفيديو…</p></div>
+		<div class="note" data-v-wait><i></i><i></i><i></i><p data-v-wait-text>جارٍ الفتح…</p></div>
 
 		<div class="note" data-v-gone hidden>
-			<h1>هذا الفيديو غير متاح</h1>
-			<p>قد يكون الرابط ناقصاً، أو أن الفيديو استُبدل بآخر. اطلب من مندوب DocSera رابطاً جديداً.</p>
+			<h1>هذا الرابط غير متاح</h1>
+			<p>قد يكون ناقصاً، أو أن الفيديو استُبدل بآخر. اطلب من مندوب DocSera رابطاً جديداً.</p>
 			<a class="btn" href="/pro">تعرّف على DocSera Pro</a>
 		</div>
 
 		<div class="note" data-v-net hidden>
-			<h1>تعذّر فتح الفيديو</h1>
+			<h1>تعذّر فتح الصفحة</h1>
 			<p>تحقّق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
 			<button type="button" class="btn" data-v-again>إعادة المحاولة</button>
 		</div>
 
 		<article data-v-page hidden>
+			<header class="lh" data-v-head hidden>
+				<p class="eb">قائمة فيديوهات</p>
+				<h1 data-v-name></h1>
+				<p data-v-about></p>
+			</header>
 			<div class="film">
 				<div class="screen" data-v-screen>
 					<button type="button" data-v-play aria-label="تشغيل الفيديو">
@@ -41,12 +47,23 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 				<div class="tx">
 					<h1 data-v-title></h1>
 					<p data-v-blurb></p>
-					<p class="at" data-v-at hidden>يبدأ عند الجواب، من <b class="ltr" data-v-at-t></b> <button type="button" data-v-zero>شاهده من البداية</button></p>
+					<p class="at" data-v-at hidden><span data-v-at-w>يبدأ عند الجواب، من</span> <b class="ltr" data-v-at-t></b> <button type="button" data-v-zero>شاهده من البداية</button></p>
+					<button type="button" class="nx" data-v-next hidden><span>التالي</span><b data-v-next-t></b></button>
 				</div>
 			</div>
 			<aside class="ch" data-v-chapters hidden>
 				<h2>في هذا الفيديو</h2>
 				<ol data-v-list></ol>
+			</aside>
+			<aside class="ch q" data-v-queue hidden>
+				<div class="qh">
+					<h2 data-v-sum></h2>
+					<p data-v-seen></p>
+					<div class="bar"><i data-v-bar></i></div>
+					<input type="search" data-v-find hidden placeholder="ابحث في الفيديوهات" aria-label="ابحث في الفيديوهات" autocomplete="off" />
+				</div>
+				<div data-v-groups></div>
+				<p class="no" data-v-none hidden>لا فيديو بهذه الكلمة. جرّب كلمة أخرى.</p>
 			</aside>
 			<ul class="pts" data-v-points hidden></ul>
 			<section class="end">
@@ -61,9 +78,10 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 
 <script>
 	import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../../scripts/reach';
-	import { YT_ID, chapterAt, clock, frameStyle, picture, videoPath } from '../../scripts/site/academy';
+	import { YT_ID, chapterAt, clock, folded, frameStyle, groupsOf, lasting, openOn, picture, seenOf, videoPath, videosCount } from '../../scripts/site/academy';
 
 	const $ = <T extends HTMLElement = HTMLElement>(m: string) => document.querySelector<T>(`[data-v-${m}]`)!;
+	const make = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', text = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
 	const show = (m: string) => ['wait', 'gone', 'net', 'page'].forEach((x) => { $(x).hidden = x !== m; });
 	const at = videoPath(location.pathname);
 
@@ -79,10 +97,52 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 			if (!res.ok) throw new Error(String(res.status));
 			r = await res.json();
 		} catch { return show('net'); }
+		if (r.status === 'ok' && Array.isArray(r.videos)) {
+			const films = r.videos.filter((v: any) => v && YT_ID.test(v.yt || '') && typeof v.n === 'number' && typeof v.title === 'string');
+			return films.length ? drawList(r, films) : show('gone');
+		}
 		if (r.status === 'ok' && YT_ID.test(r.yt || '')) return draw(r);
 		// The rep's phone tells the server about the link a moment after sending it.
 		if (r.status === 'not_yet' && tries < 6) { await new Promise((ok) => setTimeout(ok, 2500)); return ask(tries + 1); }
 		show('gone');
+	}
+
+	const posterOf = (v: any) => picture(SUPABASE_URL, v.thumb) || `https://i.ytimg.com/vi/${v.yt}/hqdefault.jpg`;
+
+	// ── the one player: nothing of YouTube is loaded before the first tap ──
+	type On = { time(t: number): void; end(): void; bad(): void };
+	function cinema(on: On) {
+		let player: any = null, asked = false, hushed = false, yt = '', from = 0;
+		// The films carry their own text: YouTube's automatic captions start switched off. Once for each film, so a choice made in YouTube's own controls is not undone.
+		function hush() {
+			if (hushed || !player?.getOptions?.()?.includes('captions')) return;
+			hushed = true; player.setOption('captions', 'track', {});
+		}
+		function load() {
+			asked = true;
+			const box = make('div'); $('screen').replaceChildren(box);
+			(window as any).onYouTubeIframeAPIReady = () => {
+				const YT = (window as any).YT;
+				player = new YT.Player(box, {
+					width: '100%', height: '100%', videoId: yt, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: 'ar', start: Math.floor(from), origin: location.origin },
+					events: {
+						onReady: (e: any) => { e.target.playVideo(); setInterval(() => player.getPlayerState?.() === 1 && on.time(player.getCurrentTime()), 500); },
+						onStateChange: (e: any) => { if (e.data === 1) hush(); if (e.data === 0) on.end(); }, onApiChange: hush, onError: on.bad,
+					},
+				});
+			};
+			const s = make('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => show('net'); document.head.append(s);
+		}
+		return {
+			/** Which film the first tap plays, and from where. */
+			set(id: string, t: number) { yt = id; from = t; },
+			play(id: string, t: number) {
+				const other = id !== yt; yt = id; from = t;
+				if (!asked) return load();
+				if (!player?.seekTo) return; // still on its way: it starts with what was chosen last
+				if (other) { hushed = false; player.loadVideoById({ videoId: id, startSeconds: t }); } else { player.seekTo(t, true); player.playVideo(); }
+			},
+		};
 	}
 
 	function draw(r: any) {
@@ -90,54 +150,130 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 		document.title = `${r.title} | DocSera Pro`;
 		$('title').textContent = r.title;
 		$('blurb').textContent = r.blurb || '';
-		const poster = picture(SUPABASE_URL, r.thumb) || `https://i.ytimg.com/vi/${r.yt}/hqdefault.jpg`;
-		$<HTMLImageElement>('poster').src = poster;
+		$<HTMLImageElement>('poster').src = posterOf(r);
 		let start = Math.max(0, Number(r.start) || 0);
 		$('at').hidden = start < 3;
 		$('at-t').textContent = clock(start);
 
 		const scenes: [number, string][] = Array.isArray(r.scenes) && r.timing_ok ? r.scenes.filter((s: any) => Array.isArray(s) && typeof s[0] === 'number') : [];
-		const sheet = picture(SUPABASE_URL, r.frames), list = $('list');
+		const sheet = picture(SUPABASE_URL, r.frames);
 		const items = scenes.map(([t, text], i) => {
-			const li = document.createElement('li'), b = document.createElement('button'), tx = document.createElement('span'), tm = document.createElement('time');
+			const li = make('li'), b = make('button'), tx = make('span', '', text);
 			b.type = 'button';
-			if (sheet) { const f = document.createElement('span'), im = document.createElement('i'); f.className = 'fr'; im.setAttribute('style', frameStyle(sheet, i, scenes.length)); f.append(im); b.append(f); }
-			tm.className = 'ltr'; tm.textContent = clock(t); tx.textContent = text; tx.prepend(tm);
-			b.append(tx); b.addEventListener('click', () => go(t)); li.append(b); list.append(li);
+			if (sheet) { const f = make('span', 'fr'), im = make('i'); im.setAttribute('style', frameStyle(sheet, i, scenes.length)); f.append(im); b.append(f); }
+			tx.prepend(make('time', 'ltr', clock(t)));
+			b.append(tx); b.addEventListener('click', () => go(t)); li.append(b); $('list').append(li);
 			return b;
 		});
 		$('chapters').hidden = !items.length;
 		const points = Array.isArray(r.points) ? r.points : [];
 		$('points').hidden = !!items.length || !points.length;
-		points.forEach((p: string) => { const li = document.createElement('li'); li.textContent = p; $('points').append(li); });
+		points.forEach((p: string) => $('points').append(make('li', '', p)));
 		const mark = (t: number) => { const k = chapterAt(scenes.map((s) => s[0]), t); items.forEach((b, i) => b.classList.toggle('on', i === k)); };
 		mark(start);
 
-		let player: any = null, asked = false, hushed = false;
-		// The film carries its own text: YouTube's automatic captions start switched off. Once only, so a choice made in YouTube's own controls is not undone.
-		function hush() {
-			if (hushed || !player?.getOptions?.()?.includes('captions')) return;
-			hushed = true; player.setOption('captions', 'track', {});
-		}
+		const film = cinema({ time: mark, end() {}, bad: () => show('gone') });
 		function go(t: number) {
-			start = t; mark(t);
-			if (player?.seekTo) { player.seekTo(t, true); player.playVideo(); } else open();
+			start = t; mark(t); film.play(r.yt, t);
 			if (innerWidth < 900) $('screen').scrollIntoView({ block: 'center', behavior: 'smooth' });
 		}
-		function open() {
-			if (asked) return; asked = true;
-			const box = document.createElement('div'); $('screen').replaceChildren(box);
-			(window as any).onYouTubeIframeAPIReady = () => {
-				const YT = (window as any).YT;
-				player = new YT.Player(box, {
-					width: '100%', height: '100%', videoId: r.yt, playerVars: { autoplay: 1, playsinline: 1, rel: 0, hl: 'ar', start: Math.floor(start), origin: location.origin },
-					events: { onReady: (e: any) => { e.target.playVideo(); setInterval(() => player.getPlayerState?.() === 1 && mark(player.getCurrentTime()), 500); }, onApiChange: hush, onError: () => show('gone') },
-				});
-			};
-			const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => show('net'); document.head.append(s);
-		}
-		$('play').addEventListener('click', open);
+		film.set(r.yt, start);
+		$('play').addEventListener('click', () => film.play(r.yt, start));
 		$('zero').addEventListener('click', () => { $('at').hidden = true; go(0); });
+	}
+
+	type Film = { n: number; yt: string; title: string; blurb?: string; dur?: number; thumb?: string; g?: string };
+	function drawList(r: any, films: Film[]) {
+		show('page');
+		document.documentElement.classList.add('v-list');
+		document.title = `${r.title} | DocSera Pro`;
+		$('name').textContent = r.title;
+		$('about').textContent = r.blurb || '';
+		$('title').setAttribute('role', 'heading'); $('title').setAttribute('aria-level', '2');
+		const length = lasting(films.reduce((s, v) => s + (Number(v.dur) || 0), 0));
+		$('sum').textContent = videosCount(films.length) + (length ? `، ${length}` : '');
+		['head', 'queue'].forEach((x) => { $(x).hidden = false; });
+
+		// what he watched stays on his phone; the server only knows that the link was opened
+		const key = `v:${at!.token}`;
+		let kept: string | null = null; try { kept = localStorage.getItem(key); } catch { /* a private window */ }
+		const seen = seenOf(kept);
+		const save = () => { try { localStorage.setItem(key, JSON.stringify(seen)); } catch { /* it is only a memory */ } };
+
+		let now = -1, failed = 0, savedAt = 0;
+		const rows: HTMLButtonElement[] = [], boxes: [HTMLDetailsElement, number[]][] = [], groups = groupsOf(films);
+		const row = (i: number) => {
+			const v = films[i], b = make('button'), f = make('span', 'th'), im = make('img'), tx = make('span');
+			b.type = 'button'; im.loading = 'lazy'; im.alt = ''; im.width = 112; im.height = 63; im.src = posterOf(v);
+			f.append(im); const by = make('span', 'by'); if (v.dur) by.append(make('time', 'ltr', clock(v.dur))); by.append(make('small'));
+			tx.append(make('b', '', v.title), by); b.append(f, tx);
+			b.addEventListener('click', () => { failed = 0; choose(i, i === now ? seen.t : 0); });
+			rows[i] = b; return b;
+		};
+		for (const [name, places] of groups) {
+			const ol = make('ol'); places.forEach((i) => { const li = make('li'); li.append(row(i)); ol.append(li); });
+			if (groups.length < 2) { $('groups').append(ol); continue; }
+			const d = make('details'), s = make('summary'); s.append(make('b', '', name), make('small')); d.append(s, ol);
+			$('groups').append(d); boxes.push([d, places]);
+		}
+
+		function paint() {
+			const done = (i: number) => seen.done.includes(films[i].n), n = films.filter((_, i) => done(i)).length;
+			rows.forEach((b, i) => {
+				b.classList.toggle('on', i === now); b.classList.toggle('done', done(i));
+				if (i === now) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+				b.querySelector('small')!.textContent = done(i) ? 'شاهدته' : '';
+			});
+			boxes.forEach(([d, places]) => {
+				const k = places.filter(done).length;
+				d.querySelector('summary small')!.textContent = videosCount(places.length) + (k ? `، شاهدت ${k}` : '');
+			});
+			$('seen').textContent = n === films.length ? 'شاهدت القائمة كلها' : n ? `شاهدت ${n} من ${films.length}` : '';
+			$('bar').style.width = `${(n / films.length) * 100}%`;
+		}
+		/** The film under the player: its title, its row, and the one after it. */
+		function put(i: number) {
+			now = i; const v = films[i], next = films[i + 1];
+			$('title').textContent = v.title; $('blurb').textContent = v.blurb || '';
+			$('next').hidden = !next; if (next) $('next-t').textContent = next.title;
+			boxes.forEach(([d, places]) => { if (places.includes(i)) d.open = true; });
+			paint();
+			const q = $('queue'), b = rows[i]; // inside the list only: the page itself never moves
+			if (q.scrollHeight > q.clientHeight + 1) q.scrollTo({ top: b.getBoundingClientRect().top - q.getBoundingClientRect().top + q.scrollTop - q.clientHeight / 2 });
+		}
+		const film = cinema({
+			time(t) {
+				const v = films[now]; failed = 0; seen.t = Math.floor(t);
+				if (v.dur && t >= v.dur * 0.9 && !seen.done.includes(v.n)) { seen.done.push(v.n); save(); paint(); }
+				if (Date.now() - savedAt > 4000) { savedAt = Date.now(); save(); }
+			},
+			end() {
+				const v = films[now]; if (!seen.done.includes(v.n)) seen.done.push(v.n);
+				seen.t = 0; save(); paint(); if (films[now + 1]) choose(now + 1, 0);
+			},
+			// one film that does not open is passed over; three in a row is YouTube itself
+			bad() { if (++failed > 2) show('net'); else if (films[now + 1]) choose(now + 1, 0); else show(films.length > 1 ? 'net' : 'gone'); },
+		});
+		function choose(i: number, t = seen.t) {
+			$('at').hidden = true; put(i); seen.at = films[i].n; seen.t = t; save(); film.play(films[i].yt, t);
+		}
+
+		const first = openOn(films, seen), start = first.t < 10 ? 0 : first.t; seen.t = start;
+		put(first.i); film.set(films[first.i].yt, start);
+		$<HTMLImageElement>('poster').src = posterOf(films[first.i]);
+		$('at').hidden = !start; $('at-w').textContent = 'توقفت عند'; $('at-t').textContent = clock(start);
+		$('play').addEventListener('click', () => choose(now));
+		$('zero').addEventListener('click', () => choose(now, 0));
+		$('next').addEventListener('click', () => { failed = 0; choose(now + 1, 0); });
+
+		const find = $<HTMLInputElement>('find'); find.hidden = films.length < 12;
+		const texts = films.map((v) => folded(`${v.title} ${v.blurb || ''} ${v.g || ''}`));
+		find.addEventListener('input', () => {
+			const words = folded(find.value).split(' ').filter(Boolean), hit = texts.map((x) => words.every((w) => x.includes(w)));
+			rows.forEach((b, i) => { b.parentElement!.hidden = !hit[i]; });
+			boxes.forEach(([d, places]) => { d.hidden = !places.some((i) => hit[i]); d.open = words.length ? !d.hidden : places.includes(now); });
+			$('none').hidden = hit.some(Boolean);
+		});
 	}
 	// from the beginning: the page may have failed before or after its player was made
 	$('again').addEventListener('click', () => location.reload());
@@ -184,6 +320,47 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 	.ch :global(time) { display: block; width: fit-content; color: #7DD3D4; font-size: .86rem; font-weight: 700; }
 	.ch :global(.fr) { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #07141A; border-radius: 10px; }
 	.ch :global(.fr i) { position: absolute; left: -5.25%; top: -12.75%; width: 150%; height: 150%; background-repeat: no-repeat; }
+
+	/* a whole list */
+	.lh { grid-column: 1 / -1; }
+	.lh h1 { margin: 0; font-size: clamp(1.7rem, 3.2vw, 2.5rem); font-weight: 800; line-height: 1.4; }
+	.lh p { max-width: 44em; margin: 0; color: #B4C7CC; font-size: 1.08rem; line-height: 1.8; }
+	.lh .eb { color: #7DD3D4; font-size: .98rem; font-weight: 700; }
+	.nx { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; width: fit-content; max-width: 100%; min-height: 48px; margin-top: 18px; padding: 10px 18px; color: #DCE9EB; font: inherit; font-size: 1rem; text-align: start; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .14); border-radius: 15px; cursor: pointer; }
+	.nx:hover { background: rgba(255, 255, 255, .12); }
+	.nx span { color: #7DD3D4; font-weight: 700; }
+	.nx b { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+	.q { max-height: min(760px, 84vh); padding: 0 10px 10px; }
+	.qh { position: sticky; top: 0; z-index: 2; margin: 0 -10px 8px; padding: 16px 18px 12px; background: #121E26; border-radius: 22px 22px 0 0; }
+	.qh h2 { margin: 0; }
+	.qh p { margin: 0; color: #B4C7CC; font-size: .95rem; }
+	.qh p:empty { display: none; }
+	.bar { height: 4px; margin-top: 10px; overflow: hidden; background: rgba(255, 255, 255, .12); border-radius: 4px; }
+	.bar i { display: block; width: 0; height: 100%; background: #7DD3D4; border-radius: 4px; transition: width .4s; }
+	.qh input { box-sizing: border-box; width: 100%; height: 46px; margin-top: 12px; color-scheme: dark; padding: 0 14px; color: #E8EEF0; font: inherit; font-size: 1rem; background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .16); border-radius: 13px; }
+	.qh input::placeholder { color: #9DB2B8; }
+	.qh input:focus-visible { outline: 2px solid #7DD3D4; outline-offset: 1px; }
+	.no { margin: 18px 10px; color: #B4C7CC; }
+	.q :global(ol) { list-style: none; margin: 0; padding: 0; }
+	.q :global(li button) { align-items: start; }
+	.q :global(li b) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: #E8EEF0; font-weight: 600; }
+	.q :global(li button > span:last-child) { display: block; }
+	.q :global(li small) { color: #7DD3D4; font-size: .86rem; }
+	.q :global(li .on b) { color: #fff; font-weight: 800; }
+	.q :global(.th) { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; background: #07141A; border-radius: 10px; }
+	.q :global(.th img) { display: block; width: 100%; height: 100%; object-fit: cover; }
+	.q :global(.done img) { opacity: .5; }
+	.q :global(.by) { display: flex; gap: 12px; align-items: baseline; }
+	.q :global(.by time) { color: #9DB2B8; font-weight: 600; }
+	.q :global(summary) { display: grid; grid-template-columns: minmax(0, 1fr) 20px; gap: 0 10px; align-items: center; min-height: 48px; padding: 9px 10px; list-style: none; border-radius: 14px; cursor: pointer; }
+	.q :global(summary::-webkit-details-marker) { display: none; }
+	.q :global(summary:hover) { background: rgba(255, 255, 255, .05); }
+	.q :global(summary:focus-visible) { outline: 2px solid #7DD3D4; outline-offset: -2px; }
+	.q :global(summary::after) { content: ''; grid-column: 2; grid-row: 1 / 3; justify-self: center; width: 8px; height: 8px; border: solid #9DB2B8; border-width: 0 2px 2px 0; rotate: 45deg; transition: rotate .2s; }
+	.q :global(details[open] > summary::after) { rotate: 225deg; }
+	.q :global(summary b) { font-size: 1.04rem; font-weight: 700; }
+	.q :global(summary small) { grid-row: 2; color: #9DB2B8; font-size: .88rem; }
+	.q :global(details + details) { border-top: 1px solid rgba(255, 255, 255, .07); }
 	.pts { display: grid; gap: 8px; margin: 0; padding: 18px; list-style: none; color: #C9D8DB; background: rgba(18, 30, 38, .82); border: 1px solid rgba(255, 255, 255, .1); border-radius: 22px; }
 	.end { grid-column: 1 / -1; display: grid; justify-items: center; padding: 40px 20px; text-align: center; background: rgba(0, 181, 183, .1); border: 1px solid rgba(125, 211, 212, .2); border-radius: 26px; }
 	.end h2 { margin: 0; font-size: 1.6rem; font-weight: 800; }
@@ -196,6 +373,19 @@ const play = '<path d="M8 5.500v13l10.500-6.500z"/>';
 		.tx { padding-inline: 16px; }
 		.pl { width: 68px; height: 68px; }
 		.ch { max-height: none; }
+		.lh { margin-bottom: 18px; }
+		.q { margin-top: 24px; overflow: visible; }
+		.qh { position: static; }
+		/* the film stays in sight while he looks through the list; the site's bar gives it its place */
+		:global(html.v-list) article { display: block; }
+		:global(html.v-list) .film { display: contents; }
+		:global(html.v-list) .screen { margin-inline: -16px; }
+		:global(html.v-list) .tx { padding-inline: 0; }
+		:global(html.v-list) .end { margin-top: 24px; }
+		:global(html.v-list .ph) { position: absolute; }
 	}
-	@media (prefers-reduced-motion: reduce) { .note i { animation: none; } .pl { transition: none; } }
+	@media (max-width: 899px) and (min-height: 600px) {
+		:global(html.v-list) .screen { position: sticky; top: 0; z-index: 5; }
+	}
+	@media (prefers-reduced-motion: reduce) { .note i { animation: none; } .pl, .bar i { transition: none; } }
 </style>

@@ -360,6 +360,10 @@ npm test          # Unit tests for the Pro request form (node:test, Node 22.18+)
 - `/v/<code>-<token>` (`src/pages/v/index.astro`): one guide video, opened at the second that answers the doctor. A rep makes the link in
   DocSera-Admin («الأكاديمية»); the page asks `rpc_academy_open`, which gives a video only against a link that was made. `scripts/entity-pages.ts`
   writes `/_gen/v/<code>.html` for the link's card (title, picture) from `rpc_academy_cards`; a YouTube id is never in either.
+- The same address opens a whole LIST (a topic, or «كل الفيديوهات», code `AllPro`) when the answer has `videos`: one player, the films beside it
+  (under it on a phone, where the film stays in sight), under their topics when they carry `g`. What the doctor watched is kept on his phone only
+  (`localStorage` `v:<token>`, by the films' numbers, since a list may grow); the next film starts by itself; a film that does not open is passed over.
+  The rules are in `src/scripts/site/academy.ts` with their tests. Nothing is loaded from YouTube before the first tap.
 - `/v/player/` (`src/pages/v/player.astro`): the YouTube player DocSera's own apps open inside themselves, moved with `window.acad(…)`. It is a
   contract with shipped apps: add commands and answers, never rename or remove one. Never draw anything over the video (YouTube's terms).
 - Both are `noindex` by header (nginx); `/v/player/` may be framed only by `*.docsera.app`.
