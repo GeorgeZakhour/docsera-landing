@@ -66,9 +66,8 @@
 				}
 				var beat = 0;
 				window.onYouTubeIframeAPIReady = function () {
-					var id = q.get('id');
-					P = new YT.Player('p', {
-						width: '100%', height: '100%', videoId: isId(id) ? id : undefined,
+					var id = q.get('id'), o = {
+						width: '100%', height: '100%',
 						playerVars: { playsinline: 1, controls: 0, rel: 0, fs: 0, disablekb: 1, iv_load_policy: 3, hl: 'ar', start: Math.floor(sec(q.get('t'))), autoplay: q.get('go') === '1' ? 1 : 0, origin: location.origin },
 						events: {
 							onReady: function () { ready = true; out({ e: 'ready' }); tell(); wait.splice(0).forEach(function (x) { window.acad.apply(null, x); }); },
@@ -83,7 +82,10 @@
 							},
 							onError: function (x) { if (listing) { listing = false; out({ e: 'list', ids: [] }); } else out({ e: 'error', c: x.data }); },
 						},
-					});
+					};
+					// YouTube refuses the very word `videoId` when it is empty: in the apps the first video comes with `load`
+					if (isId(id)) o.videoId = id;
+					P = new YT.Player('p', o);
 				};
 				var s = document.createElement('script');
 				s.src = 'https://www.youtube.com/iframe_api';
